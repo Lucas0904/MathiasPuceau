@@ -287,7 +287,7 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="optionsCard">
     <h2>Options</h2>
     <div class="chips">
       <button class="chip" id="optSound" type="button" aria-pressed="true">Son</button>
@@ -298,6 +298,8 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
     <p class="sub">Thème</p>
     <div class="seg" id="themes"></div>
   </section>
+
+  <section class="card" id="accountCard"></section>
 
   <button class="btn" id="start" type="button">Commencer</button>
   <button class="btn secondary" id="psyBtn" type="button" style="margin-top:8px"></button>
@@ -444,7 +446,8 @@ const frac = (n, d) => `<span class="frac"><span>${n}</span><span>${d}</span></s
 const SLOT = '<span class="slot">?</span>';
 const store = {
   get(k, def) { try { const v = localStorage.getItem("cm." + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
-  set(k, v) { try { localStorage.setItem("cm." + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  set(k, v) { try { localStorage.setItem("cm." + k, JSON.stringify(v)); if (store.hook) store.hook(k); return true; } catch (e) { return false; } },
+  setQuiet(k, v) { try { localStorage.setItem("cm." + k, JSON.stringify(v)); return true; } catch (e) { return false; } }   // sans déclencher de synchronisation
 };
 
 /* ---------- Niveaux ---------- */
@@ -1113,7 +1116,7 @@ function renderTabs() {
   $("kpiGrid").parentNode; if (mainTab === "stats") renderStats();
 }
 function renderStats() {
-  const t = totals(), hist = store.get("history", []), recs = store.get("records", {}), d = store.get("daily", {}), sk = store.get("streak", { count: 0, best: 0 });
+  const t = allTotals(), hist = store.get("history", []), recs = store.get("records", {}), d = store.get("daily", {}), sk = store.get("streak", { count: 0, best: 0 });
   const empty = !t.calcs && !hist.length;
   $("statsEmpty").hidden = !empty;
   const acc = t.calcs ? Math.round(100 * t.correct / t.calcs) : 0, spd = t.calcs && t.ms ? Math.round(t.ms / t.calcs / 100) / 10 : 0;
@@ -1159,7 +1162,7 @@ $("allOps").onclick = () => {
   settings.ops = settings.ops.length === OPS.length ? [] : OPS.map((o) => o.id);
   saveSettings(); renderOps(); refreshHome();
 };
-function saveSettings() { store.set("settings", settings); }
+function saveSettings() { settings.at = Date.now(); store.set("settings", settings); }
 
 function renderHome() {
   renderOps();
@@ -1180,7 +1183,7 @@ function refreshHome() {
   $("optSound").setAttribute("aria-pressed", String(settings.sound !== false));
   $("optWeak").setAttribute("aria-pressed", String(!!settings.weak));
   $("psyBtn").textContent = "Séance PSY0 (planches) · " + fmtTime((settings.timer || 600) * 1000);
-  renderDaily(); renderBank(); renderNotif(); renderProgress(); if (mainTab === "stats") renderStats();
+  renderDaily(); renderBank(); renderNotif(); renderAccount(); renderProgress(); if (mainTab === "stats") renderStats();
   const r = store.get("records", {})[recordKey()];
   $("recordLine").textContent = r ? "Record avec ces réglages : " + describeRecord(r) : "";
   const h = store.get("history", []);
@@ -1211,6 +1214,7 @@ function hideCorrection() {
 }
 
 /* ---------- Drapeau : banque de questions à retravailler ---------- */
+const flagGone = (keys) => { const d = store.get("flagsDel", {}); keys.forEach((k) => { d[k] = Date.now(); }); store.set("flagsDel", d); };
 const flagKey = (q) => q.op + "|" + String(q.html);
 const loadFlags = () => { const f = store.get("flags", []); return Array.isArray(f) ? f.filter((x) => !/°F/.test(String(x.html))) : []; };   // les anciennes questions en °F ne reviennent plus
 function isFlagged(q) { return !!q && loadFlags().some((f) => f.key === flagKey(q)); }
@@ -1223,7 +1227,7 @@ function flagToast(msg) { const t = $("flagToast"); t.textContent = msg; t.hidde
 function toggleFlag() {
   if (!G || !G.q) return;
   const q = G.q, key = flagKey(q); let fl = loadFlags(); const i = fl.findIndex((f) => f.key === key);
-  if (i >= 0) { fl.splice(i, 1); flagToast("Retirée de ta banque"); }
+  if (i >= 0) { fl.splice(i, 1); flagGone([key]); flagToast("Retirée de ta banque"); }
   else {
     fl.unshift({ key, op: q.op, html: q.html, hasSlot: q.hasSlot, long: q.long, hint: q.hint, ans: q.ans, tol: q.tol, center: q.center, why: q.why, pick: q.pick, items: q.items, at: Date.now(), tries: 0, wins: 0 });
     fl = fl.slice(0, 300); flagToast("Ajoutée à ta banque de questions");
@@ -1252,8 +1256,8 @@ function renderBank() {
     return `<details class="tipitem"><summary><span class="mark ko">⚑</span><span class="tq">${bankQuestionHTML(f)}</span></summary><div class="why">${bankAnswerHTML(f)}<br><br>${f.why || ""}<div class="bankmeta">${meta}</div><button class="link-btn danger" data-rm="${i}" type="button" style="margin-top:6px">Retirer de la banque</button></div></details>`;
   }).join("");
 }
-$("bankList").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; const fl = loadFlags(); fl.splice(+b.dataset.rm, 1); store.set("flags", fl); renderBank(); });
-$("bankClear").onclick = () => { if (confirm("Vider toute ta banque de questions ?")) { store.set("flags", []); renderBank(); } };
+$("bankList").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; const fl = loadFlags(), gone = fl.splice(+b.dataset.rm, 1)[0]; if (gone) flagGone([gone.key]); store.set("flags", fl); renderBank(); });
+$("bankClear").onclick = () => { if (confirm("Vider toute ta banque de questions ?")) { flagGone(loadFlags().map((f) => f.key)); store.set("flags", []); renderBank(); } };
 $("bankGo").onclick = () => startGame("bank");
 
 /* ---------- Stats par type de calcul (points faibles) ---------- */
@@ -1265,8 +1269,23 @@ function totals() {
     const h = store.get("history", []), st = store.get("stats", {});
     TOT = { calcs: h.reduce((a, x) => a + x.total, 0), correct: h.reduce((a, x) => a + x.correct, 0), ms: h.reduce((a, x) => a + (x.ms || 0), 0), sessions: h.length, byOp: {} };
     Object.keys(st).forEach((o) => { TOT.byOp[o] = { n: Math.round(st[o].n), bad: Math.round(st[o].bad) }; });
+    store.setQuiet("totals", TOT);
   }
   return TOT;
+}
+// Totaux de tous les appareils du compte : chaque appareil ne modifie que les siens, donc aucune fusion douteuse
+function allTotals() {
+  const me = totals(), rem = store.get("remote", {}), t = { calcs: me.calcs, correct: me.correct, ms: me.ms || 0, sessions: me.sessions || 0, byOp: {} };
+  Object.keys(me.byOp || {}).forEach((o) => { t.byOp[o] = { n: me.byOp[o].n, bad: me.byOp[o].bad }; });
+  Object.keys(rem).forEach((k) => { const x = (rem[k] && rem[k].tot) || {}; t.calcs += x.calcs || 0; t.correct += x.correct || 0; t.ms += x.ms || 0; t.sessions += x.sessions || 0;
+    Object.keys(x.byOp || {}).forEach((o) => { const b = t.byOp[o] || (t.byOp[o] = { n: 0, bad: 0 }); b.n += x.byOp[o].n || 0; b.bad += x.byOp[o].bad || 0; }); });
+  return t;
+}
+function allStats() {
+  const st = {}, add = (o, x) => { const b = st[o] || (st[o] = { n: 0, bad: 0 }); b.n += x.n || 0; b.bad += x.bad || 0; };
+  const mine = store.get("stats", {}); Object.keys(mine).forEach((o) => add(o, mine[o]));
+  const rem = store.get("remote", {}); Object.keys(rem).forEach((k) => { const x = (rem[k] && rem[k].st) || {}; Object.keys(x).forEach((o) => add(o, x[o])); });
+  return st;
 }
 function bump(op, ok) {
   const t = totals(); t.calcs++; if (ok) t.correct++;
@@ -1276,13 +1295,13 @@ function bump(op, ok) {
   x.n = x.n * .97 + 1; x.bad = x.bad * .97 + (ok ? 0 : 1); st[op] = x; store.set("stats", st);
 }
 function weakOps() {
-  const st = store.get("stats", {});
+  const st = allStats();
   return Object.keys(st).filter((o) => OP_BY_ID[o] && st[o].n >= 5).map((o) => ({ id: o, rate: st[o].bad / st[o].n }))
     .filter((x) => x.rate > .05).sort((a, b) => b.rate - a.rate).slice(0, 3);
 }
 function chooseOp() {
   if (!G.weak) return pick(G.ops);
-  const st = store.get("stats", {});
+  const st = allStats();
   const w = G.ops.map((o) => { const x = st[o]; return !x || x.n < 4 ? 2 : 1 + 9 * ((x.bad + .3) / (x.n + 1)); });
   let r = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return G.ops[i]; }
@@ -1345,7 +1364,11 @@ function renderDaily() {
   $("dailyHist").innerHTML = keys.map((k) => `<li><span>${fmtDay(k)}</span><span class="num">${d[k].correct} justes sur ${d[k].total}</span></li>`).join("");
 }
 setInterval(() => { if (!document.hidden && !$("home").hidden && !document.body.classList.contains("gated")) renderDaily(); }, 30000);
-$("dailyBtn").onclick = () => startGame(true);
+$("dailyBtn").onclick = async () => {
+  await syncOnce(3000);
+  if (store.get("daily", {})[dateKey()]) { renderDaily(); flagToast("Défi du jour déjà joué sur un autre de tes appareils"); return; }
+  startGame(true);
+};
 $("dailyShare").onclick = () => { const day = dateKey(), e = store.get("daily", {})[day]; if (e) shareResult(shareTextFor(day, e), $("dailyShare")); };
 $("shareBtn").onclick = () => shareResult($("shareText").textContent, $("shareBtn"));
 
@@ -1394,7 +1417,7 @@ function syncMine() { const d = store.get("daily", {}); Object.keys(d).forEach((
 function joinDuel(room, name) {
   name = (name || "").trim().slice(0, 20); if (!name) return false;
   const pid = store.get("pid", null) || newId(10); store.set("pid", pid);
-  duel = { room, name, pid }; store.set("duel", duel); pendingRoom = null; store.set("pendingRoom", null); duelDocs = []; duelErr = ""; mineSynced = false;
+  duel = { room, name, pid }; store.set("duelAt", Date.now()); store.set("duel", duel); pendingRoom = null; store.set("pendingRoom", null); duelDocs = []; duelErr = ""; mineSynced = false;
   try { history.replaceState(null, "", location.pathname); } catch (e) {}
   duelConnect(); renderDuel(); return true;
 }
@@ -1511,7 +1534,7 @@ $("duelCard").addEventListener("click", async (e) => {
   else if (a === "joincode") tryJoinFromCode();
   else if (a === "invite") shareResult($("duelCard").dataset.invite, b);
   else if (a === "copycode") copyText($("duelCard").dataset.room, b, "Code copié !");
-  else if (a === "leave") { if (confirm("Quitter ce duel ? Tes résultats déjà envoyés restent visibles pour ton ami.")) { if (duelUnsub) duelUnsub(); duelUnsub = null; duel = null; duelDocs = []; store.set("duel", null); renderDuel(); } }
+  else if (a === "leave") { if (confirm("Quitter ce duel ? Tes résultats déjà envoyés restent visibles pour ton ami.")) { if (duelUnsub) duelUnsub(); duelUnsub = null; duel = null; duelDocs = []; store.set("duelAt", Date.now()); store.set("duel", null); renderDuel(); } }
 });
 window.addEventListener("online", () => { if (duel) duelConnect(); });
 // Après un refus de la base (règles pas encore publiées) ou une coupure, on réessaie tout seul
@@ -1856,8 +1879,11 @@ function renderGate() {
   }
   const direct = deferredInstall ? `<button class="btn" id="gateInstall" type="button" style="margin-bottom:12px">Installer l'application</button>` : "";
   let inv = "";
+  let invP = "";
+  if (pendingProfile) invP = `<section class="gate-card"><h2>Ton lien de connexion au compte</h2><p style="margin:0 0 10px">Garde-le : <b>après l'installation</b>, ouvre l'appli depuis son icône, carte « Mon compte », touche <b>Coller</b>. Copie-le maintenant pour ne pas le perdre.</p><button class="btn secondary" id="gateCopyProf" type="button" style="min-height:46px;font-size:15px">Copier le lien de connexion</button></section>`;
   if (pendingRoom) inv = `<section class="gate-card"><h2>Ton invitation au duel</h2><p style="margin:0 0 10px">Garde ce code : <b>après l'installation</b>, ouvre l'appli depuis son icône et touche <b>Coller</b> dans la carte « Duel entre amis ». Pour ne pas le perdre, copie-le maintenant.</p><pre class="sharetext" style="margin:0 0 10px">${pendingRoom}</pre><button class="btn secondary" id="gateCopyInvite" type="button" style="min-height:46px;font-size:15px">Copier l'invitation</button></section>`;
-  body.innerHTML = `${intro}${direct}<section class="gate-card"><h2>${P.ios ? "Sur iPhone / iPad" : P.android ? "Sur Android" : "Sur ordinateur"} : 4 étapes</h2><ol class="steps">${steps.map((x) => `<li><span>${x}</span></li>`).join("")}</ol>${extra}</section>${inv}${P.inApp || P.iosOther || P.firefox ? copyBtn : ""}`;
+  body.innerHTML = `${intro}${direct}<section class="gate-card"><h2>${P.ios ? "Sur iPhone / iPad" : P.android ? "Sur Android" : "Sur ordinateur"} : 4 étapes</h2><ol class="steps">${steps.map((x) => `<li><span>${x}</span></li>`).join("")}</ol>${extra}</section>${inv}${invP}${P.inApp || P.iosOther || P.firefox ? copyBtn : ""}`;
+  { const cp = $("gateCopyProf"); if (cp) cp.onclick = () => copyText(profileText(pendingProfile), cp, "Lien copié !"); }
   { const ci = $("gateCopyInvite"); if (ci) ci.onclick = () => copyText(inviteText(pendingRoom), ci, "Invitation copiée !"); }
   $("gateStatus").textContent = "L'appli est ouverte dans un navigateur : elle se débloquera d'elle-même quand tu l'ouvriras depuis l'icône installée.";
   const ib = $("gateInstall"); if (ib) ib.onclick = async () => { try { deferredInstall.prompt(); const r = await deferredInstall.userChoice; if (r && r.outcome === "accepted") { justInstalled = true; } deferredInstall = null; } catch (e) {} renderGate(); };
@@ -1873,6 +1899,159 @@ function applyGate() {
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; if (!isInstalled()) renderGate(); });
 window.addEventListener("appinstalled", () => { justInstalled = true; deferredInstall = null; if (!isInstalled()) renderGate(); });
 try { const mq = window.matchMedia("(display-mode: standalone)"); (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(() => applyGate()); } catch (e) {}
+
+/* ---------- Compte : synchronisation entre appareils (code secret, base Firebase) ---------- */
+const devId = store.get("devId", null) || (() => { const d = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); store.setQuiet("devId", d); return d; })();
+const PROFILE_KEYS = new Set(["daily", "streak", "history", "records", "flags", "flagsDel", "settings", "totals", "stats", "duel", "duelAt", "pid"]);
+let profile = store.get("profile", null), pendingProfile = null, profUnsub = null, syncTimer = null, lastRemote = null, acctDraft = "";
+const acct = { at: 0, err: "", busy: false };
+const validProfile = (c) => typeof c === "string" && /^[a-z0-9]{24}$/.test(c);
+{ const m = location.hash.match(/(?:^#|&)p=([a-z0-9]{24})(?![a-z0-9])/) || location.search.match(/[?&]p=([a-z0-9]{24})(?![a-z0-9])/);
+  if (m && validProfile(m[1])) { pendingProfile = m[1]; store.set("pendingProfile", pendingProfile); }
+  else { const sv = store.get("pendingProfile", null); if (validProfile(sv)) pendingProfile = sv; } }
+function profileFromText(t) { t = String(t || "").toLowerCase(); const m = t.match(/[#?&]p=([a-z0-9]{24})(?![a-z0-9])/) || t.match(/(?:^|[^a-z0-9])([a-z0-9]{24})(?![a-z0-9])/); return m && validProfile(m[1]) ? m[1] : null; }
+const profileUrl = (c) => location.href.split(/[?#]/)[0].replace(/index\.html$/, "") + "?p=" + c + "#p=" + c;
+const profileText = (c) => `Mon compte Calcul mental (à ne partager avec personne).\nLien de connexion : ${profileUrl(c)}\nSi le lien ne t'ouvre pas la connexion : ouvre l'appli installée, carte « Mon compte », touche « Coller » et colle ce code : ${c}`;
+const num = (x) => (typeof x === "number" ? x : 0);
+function canon(x) { if (x === null || typeof x !== "object") return JSON.stringify(x); if (Array.isArray(x)) return "[" + x.map(canon).join(",") + "]"; return "{" + Object.keys(x).sort().filter((k) => x[k] !== undefined).map((k) => JSON.stringify(k) + ":" + canon(x[k])).join(",") + "}"; }
+function localSnapshot() {
+  const ss = Object.assign({}, store.get("settings", {})); delete ss.theme; delete ss.sound;      // thème et son restent propres à chaque appareil
+  const d = store.get("duel", null);
+  return { v: 1, pid: store.get("pid", null), duel: d ? { room: d.room, name: d.name } : null, duelAt: store.get("duelAt", d ? 1 : 0), settings: ss,
+    daily: store.get("daily", {}), streak: store.get("streak", null), history: store.get("history", []), records: store.get("records", {}),
+    flags: store.get("flags", []), flagsDel: store.get("flagsDel", {}),
+    devs: Object.assign({}, store.get("remote", {}), { [devId]: { tot: totals(), st: store.get("stats", {}) } }) };
+}
+const keysOf = (a, b) => new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+function mergeDaily(a, b) {
+  const o = {}; keysOf(a, b).forEach((k) => { const x = (a || {})[k], y = (b || {})[k];
+    if (!x || !y) o[k] = x || y; else if (!!x.partial !== !!y.partial) o[k] = x.partial ? y : x; else o[k] = num(x.total) >= num(y.total) ? x : y; });
+  return o;
+}
+function recomputeStreak(daily, a, b) {   // la série se déduit des jours joués : plus de désaccord possible entre appareils
+  const days = Object.keys(daily).sort(), best0 = Math.max(num(a && a.best), num(b && b.best));
+  if (!days.length) return a || b || null;
+  const last = days[days.length - 1]; let count = 1, cur = last;
+  for (;;) { const [y, m, d] = cur.split("-").map(Number), prev = dateKey(new Date(y, m - 1, d - 1)); if (daily[prev]) { count++; cur = prev; } else break; }
+  return { count, last, best: Math.max(best0, count) };
+}
+function mergeHistory(a, b) { const m = new Map(); [...(a || []), ...(b || [])].forEach((x) => { if (x && x.date && !m.has(x.date)) m.set(x.date, x); }); return [...m.values()].sort((p, q) => q.date - p.date).slice(0, 30); }
+function mergeRecords(a, b) {
+  const o = {}; keysOf(a, b).forEach((k) => { const x = (a || {})[k], y = (b || {})[k]; o[k] = !x ? y : !y ? x : better(x, y) ? x : better(y, x) ? y : (num(x.date) >= num(y.date) ? x : y); });
+  return o;
+}
+function mergeFlags(la, lb, da, db) {
+  const del = {}; keysOf(da, db).forEach((k) => { del[k] = Math.max(num((da || {})[k]), num((db || {})[k])); });
+  const m = new Map(); [...(la || []), ...(lb || [])].forEach((f) => { if (!f || !f.key) return; const e = m.get(f.key); if (!e || num(f.tries) * 1000 + num(f.wins) > num(e.tries) * 1000 + num(e.wins)) m.set(f.key, f); });
+  const out = [...m.values()].filter((f) => !(del[f.key] > num(f.at))).sort((p, q) => num(q.at) - num(p.at) || (p.key < q.key ? -1 : 1)).slice(0, 200);
+  return { flags: out, del };
+}
+function mergeSnap(L, R) {
+  if (!R) return L;
+  const M = { v: 1 };
+  M.pid = R.pid || L.pid;                                                    // l'identifiant de joueur du compte fait foi (un seul joueur dans un duel)
+  if (num(R.duelAt) > num(L.duelAt)) { M.duel = R.duel || null; M.duelAt = R.duelAt; } else { M.duel = L.duel || null; M.duelAt = L.duelAt; }
+  M.settings = num(R.settings && R.settings.at) > num(L.settings && L.settings.at) ? (R.settings || {}) : (L.settings || {});
+  M.daily = mergeDaily(L.daily, R.daily);
+  M.streak = recomputeStreak(M.daily, L.streak, R.streak);
+  M.history = mergeHistory(L.history, R.history);
+  M.records = mergeRecords(L.records, R.records);
+  const f = mergeFlags(L.flags, R.flags, L.flagsDel, R.flagsDel); M.flags = f.flags; M.flagsDel = f.del;
+  M.devs = {}; keysOf(L.devs, R.devs).forEach((k) => { const x = (L.devs || {})[k], y = (R.devs || {})[k]; M.devs[k] = !x ? y : !y ? x : (num(x.tot && x.tot.calcs) >= num(y.tot && y.tot.calcs) ? x : y); });
+  M.devs[devId] = L.devs[devId];                                             // mes propres totaux : toujours ceux de cet appareil
+  return M;
+}
+function applyMerged(M) {
+  let changed = false, duelChanged = false;
+  const q = (k, v) => { if (canon(store.get(k, null)) !== canon(v)) { store.setQuiet(k, v); changed = true; } };
+  if (M.pid && M.pid !== store.get("pid", null)) { store.setQuiet("pid", M.pid); duelChanged = true; changed = true; }
+  const cd = store.get("duel", null);
+  if (M.duel) { const nd = { room: M.duel.room, name: M.duel.name, pid: M.pid || (cd && cd.pid) }; if (!cd || cd.room !== nd.room || cd.name !== nd.name || cd.pid !== nd.pid) { store.setQuiet("duel", nd); duel = nd; duelChanged = true; changed = true; } }
+  else if (cd && num(M.duelAt) > 0) { store.setQuiet("duel", null); duel = null; duelChanged = true; changed = true; }
+  q("duelAt", M.duelAt); q("daily", M.daily); if (M.streak) q("streak", M.streak); q("history", M.history); q("records", M.records); q("flags", M.flags); q("flagsDel", M.flagsDel);
+  const others = Object.assign({}, M.devs); delete others[devId]; q("remote", others);
+  const ls = store.get("settings", {}), ms = M.settings || {};
+  if (num(ms.at) > num(ls.at)) { Object.assign(settings, ms); store.setQuiet("settings", settings); changed = true; }
+  if (duelChanged) { duelDocs = []; mineSynced = false; duelErr = ""; if (duel) duelConnect(); else { if (duelUnsub) duelUnsub(); duelUnsub = null; } }
+  return changed;
+}
+function rerenderAll() { try { renderHome(); renderDuel(); if (mainTab === "stats") renderStats(); } catch (e) {} }
+async function pushProfile(M) {
+  let d = JSON.stringify(M); while (d.length > 900000 && M.flags.length > 10) { M.flags = M.flags.slice(0, M.flags.length - 20); d = JSON.stringify(M); }
+  try { const { db, fs } = await loadFb(); await fs.setDoc(fs.doc(db, "profils", profile.code), { d, at: Date.now() }); acct.err = ""; acct.at = Date.now(); }
+  catch (e) { acct.err = e && e.code === "permission-denied" ? "rules" : "net"; }
+  renderAccount();
+}
+function syncWith(R) {
+  lastRemote = R; if (!profile) return;
+  const L = localSnapshot(), M = mergeSnap(L, R), ch = applyMerged(M);
+  if (!R || canon(M) !== canon(R)) pushProfile(M);
+  acct.err = ""; acct.at = acct.at || Date.now();
+  if (ch) rerenderAll(); else renderAccount();
+}
+async function profileConnect() {
+  if (!profile) return;
+  try {
+    const { db, fs } = await loadFb(); if (profUnsub) profUnsub();
+    profUnsub = fs.onSnapshot(fs.doc(db, "profils", profile.code),
+      (snap) => { try { syncWith(snap.exists() ? JSON.parse(snap.data().d) : null); } catch (e) { acct.err = "net"; renderAccount(); } },
+      (err) => { acct.err = err && err.code === "permission-denied" ? "rules" : "net"; renderAccount(); });
+  } catch (e) { acct.err = "net"; renderAccount(); }
+}
+store.hook = (k) => { if (profile && PROFILE_KEYS.has(k)) { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncWith(lastRemote), G ? 4000 : 1200); } };
+async function createProfile() {
+  acct.busy = true; acct.err = ""; renderAccount();
+  if (!store.get("pid", null)) store.set("pid", newId(10));
+  totals();
+  profile = { code: newId(24) }; store.set("profile", profile); pendingProfile = null; store.set("pendingProfile", null);
+  acct.busy = false; syncWith(null); profileConnect();
+}
+async function joinProfile(code) {
+  acct.busy = true; acct.err = ""; renderAccount();
+  try {
+    totals();                                                                   // fige les totaux de cet appareil avant la fusion
+    const { db, fs } = await loadFb(), snap = await fs.getDoc(fs.doc(db, "profils", code));
+    if (!snap.exists()) { acct.err = "unknown"; acct.busy = false; return renderAccount(); }
+    const R = JSON.parse(snap.data().d);
+    profile = { code }; store.set("profile", profile); pendingProfile = null; store.set("pendingProfile", null); acctDraft = "";
+    acct.busy = false; syncWith(R); profileConnect();
+  } catch (e) { acct.err = e && e.code === "permission-denied" ? "rules" : "net"; acct.busy = false; renderAccount(); }
+}
+function leaveProfile() { if (profUnsub) profUnsub(); profUnsub = null; profile = null; store.set("profile", null); acct.at = 0; acct.err = ""; lastRemote = null; renderAccount(); }
+// avant de lancer le défi du jour : on vérifie qu'il n'a pas déjà été joué sur un autre appareil du compte
+async function syncOnce(ms) {
+  if (!profile || !navigator.onLine) return;
+  try { const r = await Promise.race([loadFb().then(async ({ db, fs }) => fs.getDoc(fs.doc(db, "profils", profile.code))), new Promise((_, no) => setTimeout(() => no(new Error("t")), ms))]); if (r && r.exists()) syncWith(JSON.parse(r.data().d)); } catch (e) {}
+}
+function renderAccount() {
+  const box = $("accountCard"); if (!box) return;
+  const play = $("tabPlay"), pend = !!pendingProfile && (!profile || profile.code !== pendingProfile);
+  if (pend) { if (play.firstElementChild !== box) play.prepend(box); } else if ($("optionsCard") && box.previousElementSibling !== $("optionsCard")) $("optionsCard").after(box);
+  box.classList.toggle("invite", pend);
+  const E = { rules: "La base de données n'accepte pas encore les comptes (règles Firebase à publier).", net: "Pas de connexion pour le moment. Réessaie dans un instant.", unknown: "Aucun compte ne correspond à ce code. Vérifie qu'il est complet.", badcode: "Je ne trouve pas de code de compte dans ce texte. Colle le lien ou le code complet." };
+  const err = acct.err && E[acct.err] ? `<p class="warn">${E[acct.err]}</p>` : "";
+  if (pend) { box.innerHTML = `<h2>Connexion à ton compte</h2><p class="level-desc" style="margin:0 0 10px;color:var(--fg)">Un lien de connexion a été reçu. Touche le bouton pour retrouver ton compte sur cet appareil : stats, série, banque de questions et duel.</p><button class="btn" data-a="joinpending" type="button"${acct.busy ? " disabled" : ""}>${acct.busy ? "Connexion…" : "Me connecter à ce compte"}</button><button class="link-btn" data-a="dismissprof" type="button" style="margin-top:6px">Ce n'est pas pour moi</button>${err}`; return; }
+  if (profile) {
+    const c = profile.code, st = acct.err ? "" : acct.at ? `Synchronisé à ${new Date(acct.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.` : "Synchronisation…";
+    box.innerHTML = `<h2>Mon compte <span class="badge">connecté</span></h2><p class="level-desc" style="margin:0 0 10px">Tes stats, ta série, tes records, ta banque de questions et ton duel suivent ton compte sur tous tes appareils. ${st}</p>${err}<p class="gate-note" style="margin:0 0 10px">Code de connexion : <b>${c.slice(0, 4)}…${c.slice(-4)}</b>. Il donne accès à ton compte : ne le partage avec personne.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" data-a="copycode" type="button">Copier le code</button><button class="chip" data-a="sharelink" type="button">Envoyer le lien de connexion</button></div><button class="link-btn danger" data-a="leaveacct" type="button" style="margin-top:8px">Me déconnecter de cet appareil</button>`;
+    return;
+  }
+  box.innerHTML = `<h2>Mon compte</h2><p class="level-desc" style="margin:0 0 10px">Retrouve tes stats, ta série, ta banque de questions et ton duel sur tous tes appareils (téléphone, iPad…). Sans compte, tout reste sur cet appareil.</p><button class="btn" data-a="createacct" type="button"${acct.busy ? " disabled" : ""}>Créer mon compte</button><p class="sub">Déjà un compte sur un autre appareil ?</p><input class="field-inline" id="acctCode" placeholder="Colle ici le lien ou le code de connexion" value="${esc(acctDraft)}" autocomplete="off" autocapitalize="off" spellcheck="false"><div style="display:flex;gap:8px"><button class="btn secondary" data-a="pasteacct" type="button" style="min-height:46px;font-size:15px">Coller</button><button class="btn secondary" data-a="joinacct" type="button" style="min-height:46px;font-size:15px"${acct.busy ? " disabled" : ""}>${acct.busy ? "Connexion…" : "Me connecter"}</button></div>${err}`;
+}
+async function joinFromText(t) { const c = profileFromText(t); if (!c) { acct.err = "badcode"; return renderAccount(); } await joinProfile(c); }
+$("accountCard").addEventListener("input", (e) => { if (e.target.id === "acctCode") acctDraft = e.target.value; });
+$("accountCard").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
+  if (a === "createacct") createProfile();
+  else if (a === "joinpending") joinProfile(pendingProfile);
+  else if (a === "dismissprof") { pendingProfile = null; store.set("pendingProfile", null); try { history.replaceState(null, "", location.pathname); } catch (er) {} renderAccount(); }
+  else if (a === "pasteacct") { let t = ""; try { t = await navigator.clipboard.readText(); } catch (er) { t = prompt("Colle ici le lien ou le code de connexion :") || ""; } if (!t) return; acctDraft = t; await joinFromText(t); }
+  else if (a === "joinacct") joinFromText(($("acctCode") || {}).value);
+  else if (a === "copycode") copyText(profile.code, b, "Code copié !");
+  else if (a === "sharelink") shareResult(profileText(profile.code), b);
+  else if (a === "leaveacct") { if (confirm("Te déconnecter de ton compte sur cet appareil ? Tes données restent ici, mais ne seront plus synchronisées.")) leaveProfile(); }
+});
+if (profile) profileConnect();
 
 /* ---------- Notifications push (Firebase Cloud Messaging) ---------- */
 // Clé Web Push PUBLIQUE : console Firebase > Paramètres du projet > Cloud Messaging > Certificats Web Push > Générer une paire de clés

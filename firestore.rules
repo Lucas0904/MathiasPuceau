@@ -30,5 +30,15 @@ service cloud.firestore {
         && request.resource.data.ms is number && request.resource.data.at is number
         && res == request.resource.data.day + '_' + request.resource.data.pid;
     }
+
+    // --- Comptes de synchronisation entre appareils ---
+    // Un compte n'est lisible que par son code secret (24 caractères). Pas de liste des comptes, pas de suppression.
+    match /profils/{code} {
+      allow get: if code.size() >= 16;
+      allow create, update: if code.size() >= 16
+        && request.resource.data.keys().hasOnly(['d', 'at'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 900000
+        && request.resource.data.at is number;
+    }
   }
 }
