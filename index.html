@@ -292,7 +292,9 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
     <div class="chips">
       <button class="chip" id="optSound" type="button" aria-pressed="true">Son</button>
       <button class="chip" id="optWeak" type="button" aria-pressed="false">Insister sur mes points faibles</button>
+      <button class="chip" id="optNotif" type="button" aria-pressed="false">Notifications</button>
     </div>
+    <div id="notifBox"></div>
     <p class="sub">Thème</p>
     <div class="seg" id="themes"></div>
   </section>
@@ -1178,7 +1180,7 @@ function refreshHome() {
   $("optSound").setAttribute("aria-pressed", String(settings.sound !== false));
   $("optWeak").setAttribute("aria-pressed", String(!!settings.weak));
   $("psyBtn").textContent = "Séance PSY0 (planches) · " + fmtTime((settings.timer || 600) * 1000);
-  renderDaily(); renderBank(); renderProgress(); if (mainTab === "stats") renderStats();
+  renderDaily(); renderBank(); renderNotif(); renderProgress(); if (mainTab === "stats") renderStats();
   const r = store.get("records", {})[recordKey()];
   $("recordLine").textContent = r ? "Record avec ces réglages : " + describeRecord(r) : "";
   const h = store.get("history", []);
@@ -1871,6 +1873,63 @@ function applyGate() {
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; if (!isInstalled()) renderGate(); });
 window.addEventListener("appinstalled", () => { justInstalled = true; deferredInstall = null; if (!isInstalled()) renderGate(); });
 try { const mq = window.matchMedia("(display-mode: standalone)"); (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(() => applyGate()); } catch (e) {}
+
+/* ---------- Notifications push (Firebase Cloud Messaging) ---------- */
+// Clé Web Push PUBLIQUE : console Firebase > Paramètres du projet > Cloud Messaging > Certificats Web Push > Générer une paire de clés
+const FCM_VAPID_KEY = "";
+const notifSupported = () => "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+let notifState = store.get("notif", { on: false, token: "" }), notifMsg = "";
+const saveNotif = () => store.set("notif", notifState);
+const BELL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
+async function fcm() {
+  const A = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+  const M = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js");
+  if (!(await M.isSupported())) throw new Error("unsupported");
+  return { M, messaging: M.getMessaging(A.initializeApp(FB_CONFIG, "calcul")), reg: await navigator.serviceWorker.ready };
+}
+async function registerToken() {
+  const { M, messaging, reg } = await fcm();
+  const t = await M.getToken(messaging, { vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: reg });
+  if (t) { notifState.token = t; saveNotif(); notifMsg = ""; }
+}
+async function enableNotif() {
+  const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  notifState.on = perm === "granted"; saveNotif(); notifMsg = "";
+  if (notifState.on && FCM_VAPID_KEY) { try { await registerToken(); } catch (e) { notifMsg = "net"; } }
+  renderNotif();
+}
+async function disableNotif() {
+  try { if (notifState.token) { const { M, messaging } = await fcm(); await M.deleteToken(messaging); } } catch (e) {}
+  notifState = { on: false, token: "" }; saveNotif(); notifMsg = ""; renderNotif();
+}
+async function testNotif() {
+  if (!notifSupported() || Notification.permission !== "granted") return;
+  const reg = await navigator.serviceWorker.ready;
+  await reg.showNotification("Calcul mental", { body: "Les notifications fonctionnent sur cet appareil.", icon: "icon-192.png", badge: "icon-192.png", tag: "test" });
+}
+function renderNotif() {
+  const btn = $("optNotif"), box = $("notifBox"); if (!btn || !box) return;
+  const sup = notifSupported(), perm = sup ? Notification.permission : "unsupported", on = sup && perm === "granted" && notifState.on;
+  btn.setAttribute("aria-pressed", String(on));
+  btn.innerHTML = `<span class="sym">${BELL}</span>Notifications`;
+  let txt;
+  if (!sup) txt = "Les notifications ne sont pas disponibles sur cet appareil (sur iPhone : iOS 16.4 minimum, avec l'appli installée sur l'écran d'accueil).";
+  else if (perm === "denied") txt = "Les notifications sont bloquées pour cette appli. Autorise-les dans les réglages de ton téléphone (Réglages, puis Notifications), puis reviens ici.";
+  else if (on) txt = notifMsg === "net" ? "Notifications autorisées, mais l'inscription au service d'envoi a échoué (connexion ?). Touche Notifications deux fois pour réessayer." : "Notifications activées sur cet appareil.";
+  else txt = "Reçois des rappels et des messages de l'appli. Touche Notifications pour les activer.";
+  let extra = "";
+  if (on) extra = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="chip" id="notifTest" type="button">Envoyer une notification test</button></div>` +
+    (notifState.token ? `<details class="tbl" style="margin-top:8px"><summary>Pour l'administrateur</summary><p class="level-desc" style="margin:8px 0">Identifiant de cet appareil : à coller dans la console Firebase pour envoyer un message test à ce téléphone seulement.</p><button class="chip" id="notifCopy" type="button">Copier l'identifiant</button></details>` : "");
+  box.innerHTML = `<p class="level-desc" style="margin:10px 0 0">${txt}</p>${extra}`;
+  const t = $("notifTest"); if (t) t.onclick = testNotif;
+  const c = $("notifCopy"); if (c) c.onclick = () => copyText(notifState.token, c, "Identifiant copié !");
+}
+$("optNotif").onclick = async () => {
+  if (!notifSupported()) return renderNotif();
+  if (Notification.permission === "granted" && notifState.on) await disableNotif(); else await enableNotif();
+};
+// au démarrage : on renouvelle l'identifiant de l'appareil s'il a changé
+if (FCM_VAPID_KEY && notifSupported() && Notification.permission === "granted" && notifState.on) registerToken().then(renderNotif).catch(() => {});
 
 /* ---------- Mise à jour automatique : vérification chaque minute ---------- */
 const UPDATE_MS = 60000;
