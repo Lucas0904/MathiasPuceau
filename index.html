@@ -1876,7 +1876,7 @@ try { const mq = window.matchMedia("(display-mode: standalone)"); (mq.addEventLi
 
 /* ---------- Notifications push (Firebase Cloud Messaging) ---------- */
 // Clé Web Push PUBLIQUE : console Firebase > Paramètres du projet > Cloud Messaging > Certificats Web Push > Générer une paire de clés
-const FCM_VAPID_KEY = "";
+const FCM_VAPID_KEY = "BIrD5SLK9qq2AUp3YsfJriZl6ESrIud6yC0LKB3NfR1Q-XhmX-l3yRtrGK09xamRLdN5QrXQBiaDC18mKnYALJg";
 const notifSupported = () => "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
 let notifState = store.get("notif", { on: false, token: "" }), notifMsg = "";
 const saveNotif = () => store.set("notif", notifState);
