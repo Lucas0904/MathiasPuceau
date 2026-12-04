@@ -80,6 +80,7 @@ h1 { font-family: var(--font-display); font-weight: 400; font-size: 44px; line-h
 .sub { margin: 12px 0 6px; font-size: 14px; color: var(--muted); }
 #levels { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
 #duelCard.invite { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.flagit[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .correction { width: 100%; display: grid; gap: 6px; text-align: center; }
 .correction .sol { font-size: 18px; }
 .correction .sol b { color: var(--ok); font-size: 26px; }
@@ -251,6 +252,7 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
   <div class="seg maintabs" id="mainTabs" role="tablist"></div>
 
   <div id="tabPlay">
+  <button class="btn secondary" id="bankQuick" type="button" hidden style="margin-bottom:12px"></button>
 
   <section class="card daily" id="dailyCard">
     <h2>Défi du jour <span class="badge" id="streakBadge"></span></h2>
@@ -305,17 +307,27 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
   <button class="btn secondary" id="psyBtn" type="button" style="margin-top:8px"></button>
   <p class="record" id="recordLine"></p>
 
-  <section class="card" id="bankCard" style="margin-top:16px">
-    <h2>Ma banque de questions <span class="badge" id="bankCount"></span></h2>
-    <p class="level-desc" id="bankEmpty" style="margin:0">Touche le drapeau pendant une question (ou après une erreur) pour la garder ici et la retravailler plus tard.</p>
-    <div id="bankBody" hidden>
-      <button class="btn" id="bankGo" type="button" style="margin-bottom:12px"></button>
-      <div id="bankList"></div>
-      <button class="link-btn" id="bankClear" type="button" style="margin-top:8px">Tout effacer</button>
-    </div>
-  </section>
-
   <p class="offline" id="offlineLine"></p>
+  </div>
+
+  <div id="tabBank" hidden>
+    <section class="card" id="bankCard">
+      <h2>Ma banque de questions <span class="badge" id="bankCount"></span></h2>
+      <p class="level-desc" id="bankEmpty" style="margin:0">Touche le drapeau ⚑ pendant une question, ou sur n'importe quel calcul à la fin d'une séance, pour le garder ici. Tu peux aussi ajouter tes propres calculs ci-dessous.</p>
+      <div id="bankBody" hidden>
+        <div class="chips" id="bankFilters" style="margin-bottom:12px"></div>
+        <button class="btn" id="bankGo" type="button" style="margin-bottom:12px"></button>
+        <div id="bankList"></div>
+        <button class="link-btn" id="bankClear" type="button" style="margin-top:8px">Tout effacer</button>
+      </div>
+    </section>
+    <section class="card" id="customCard">
+      <h2>Ajouter mon propre calcul</h2>
+      <p class="level-desc" style="margin:0 0 10px">Tape un calcul avec + − × ÷, des parenthèses et la virgule pour les décimaux : il rejoint ta banque pour que tu t'entraînes dessus.</p>
+      <input class="field-inline" id="customExpr" placeholder="ex. 80 × 3,7" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="btn secondary" id="customAdd" type="button" style="min-height:46px;font-size:15px">Ajouter à ma banque</button>
+      <p class="warn" id="customErr" hidden></p>
+    </section>
   </div>
 
   <div id="tabStats" hidden>
@@ -1106,13 +1118,14 @@ applyTheme();
 let mainTab = "play";
 function renderTabs() {
   const box = $("mainTabs"); box.innerHTML = "";
-  [["play", "Jouer"], ["stats", "Stats"]].forEach(([k, l]) => {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = l; b.setAttribute("role", "tab");
+  [["play", "Jouer"], ["bank", bankCountLabel()], ["stats", "Stats"]].forEach(([k, l]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = l; b.setAttribute("role", "tab"); b.id = "tabBtn_" + k;
     b.setAttribute("aria-pressed", String(mainTab === k));
     b.onclick = () => { mainTab = k; renderTabs(); window.scrollTo(0, 0); };
     box.appendChild(b);
   });
-  $("tabPlay").hidden = mainTab !== "play"; $("tabStats").hidden = mainTab !== "stats";
+  $("tabPlay").hidden = mainTab !== "play"; $("tabBank").hidden = mainTab !== "bank"; $("tabStats").hidden = mainTab !== "stats";
+  if (mainTab === "bank") renderBank();
   $("kpiGrid").parentNode; if (mainTab === "stats") renderStats();
 }
 function renderStats() {
@@ -1224,15 +1237,18 @@ function updateFlagBtn() {
   b.setAttribute("aria-label", on ? "Retirer cette question de ma banque" : "Garder cette question dans ma banque");
 }
 function flagToast(msg) { const t = $("flagToast"); t.textContent = msg; t.hidden = false; clearTimeout(flagToast.t); flagToast.t = setTimeout(() => { t.hidden = true; }, 1600); }
+function flagObj(q) { return { key: flagKey(q), op: q.op, html: q.html, hasSlot: q.hasSlot, long: q.long, hint: q.hint, ans: q.ans, tol: q.tol, center: q.center, why: q.why, pick: q.pick, items: q.items, at: Date.now(), tries: 0, wins: 0 }; }
+function setFlag(q, on) {
+  const key = flagKey(q); let fl = loadFlags(); const i = fl.findIndex((f) => f.key === key);
+  if (on && i < 0) { fl.unshift(flagObj(q)); fl = fl.slice(0, 300); }
+  else if (!on && i >= 0) { fl.splice(i, 1); flagGone([key]); }
+  else return;
+  store.set("flags", fl); updateBankBadge();
+}
 function toggleFlag() {
   if (!G || !G.q) return;
-  const q = G.q, key = flagKey(q); let fl = loadFlags(); const i = fl.findIndex((f) => f.key === key);
-  if (i >= 0) { fl.splice(i, 1); flagGone([key]); flagToast("Retirée de ta banque"); }
-  else {
-    fl.unshift({ key, op: q.op, html: q.html, hasSlot: q.hasSlot, long: q.long, hint: q.hint, ans: q.ans, tol: q.tol, center: q.center, why: q.why, pick: q.pick, items: q.items, at: Date.now(), tries: 0, wins: 0 });
-    fl = fl.slice(0, 300); flagToast("Ajoutée à ta banque de questions");
-  }
-  store.set("flags", fl); updateFlagBtn();
+  const on = !isFlagged(G.q); setFlag(G.q, on);
+  flagToast(on ? "Ajoutée à ta banque de questions" : "Retirée de ta banque"); updateFlagBtn();
 }
 $("flagBtn").onclick = toggleFlag;
 function bankUpdate(ok) {
@@ -1245,20 +1261,92 @@ function bankAnswerHTML(f) {
   if (f.pick) return f.items.map((it, i) => `${i + 1}. ${it.html}${it.bad ? ' <b style="color:var(--bad)">✗ fausse</b>' : ""}`).join("<br>");
   return `<b>Réponse :</b> ${f.hasSlot ? f.html.replace(SLOT, `<b>${fmt(f.ans)}</b>`) : `${f.html} = <b>${fmt(f.ans)}</b>`}`;
 }
+let bankFilter = "all";
+const bankCountLabel = () => { const n = loadFlags().length; return n ? `Banque (${n})` : "Banque"; };
+const toRework = (f) => !f.tries || (f.wins || 0) < f.tries;
+function bankFiltered() { const fl = loadFlags(); return bankFilter === "todo" ? fl.filter(toRework) : bankFilter === "all" ? fl : fl.filter((f) => f.op === bankFilter); }
+function updateBankBadge() {
+  const n = loadFlags().length, t = document.getElementById("tabBtn_bank"), q = $("bankQuick");
+  if (t) t.textContent = bankCountLabel();
+  if (q) { q.hidden = !n; q.textContent = `Ma banque de questions (${n}) · S'entraîner`; }
+}
 function renderBank() {
-  const fl = loadFlags();
+  const fl = loadFlags(); updateBankBadge();
   $("bankCount").textContent = fl.length ? String(fl.length) : "";
   $("bankEmpty").hidden = fl.length > 0; $("bankBody").hidden = !fl.length;
-  $("bankGo").textContent = `S'entraîner sur ma banque (${Math.min(fl.length, 50)} question${Math.min(fl.length, 50) > 1 ? "s" : ""})`;
-  $("bankList").innerHTML = fl.map((f, i) => {
+  if (!fl.length) return;
+  const todo = fl.filter(toRework).length, byOp = {}; fl.forEach((f) => { byOp[f.op] = (byOp[f.op] || 0) + 1; });
+  if ((bankFilter === "todo" && !todo) || (bankFilter !== "all" && bankFilter !== "todo" && !byOp[bankFilter])) bankFilter = "all";
+  const chips = [["all", `Tout (${fl.length})`]].concat(todo && todo < fl.length ? [["todo", `À retravailler (${todo})`]] : [], Object.keys(byOp).map((o) => [o, `${OP_BY_ID[o] ? OP_BY_ID[o].label : o} (${byOp[o]})`]));
+  $("bankFilters").innerHTML = chips.map(([k, l]) => `<button class="chip" type="button" data-bf="${esc(k)}" aria-pressed="${bankFilter === k}">${esc(l)}</button>`).join("");
+  const list = bankFiltered(), n = Math.min(list.length, 50);
+  $("bankGo").textContent = `S'entraîner sur ces ${n} question${n > 1 ? "s" : ""}`;
+  $("bankList").innerHTML = list.map((f) => {
     const lbl = OP_BY_ID[f.op] ? OP_BY_ID[f.op].label : "";
     const meta = f.tries ? `${lbl} · revue ${f.tries} fois, réussie ${f.wins || 0}` : `${lbl} · pas encore revue`;
-    return `<details class="tipitem"><summary><span class="mark ko">⚑</span><span class="tq">${bankQuestionHTML(f)}</span></summary><div class="why">${bankAnswerHTML(f)}<br><br>${f.why || ""}<div class="bankmeta">${meta}</div><button class="link-btn danger" data-rm="${i}" type="button" style="margin-top:6px">Retirer de la banque</button></div></details>`;
+    return `<details class="tipitem"><summary><span class="mark ko">⚑</span><span class="tq">${bankQuestionHTML(f)}</span></summary><div class="why">${bankAnswerHTML(f)}<br><br>${f.why || ""}<div class="bankmeta">${meta}</div><button class="link-btn danger" data-rm="${fl.findIndex((x) => x.key === f.key)}" type="button" style="margin-top:6px">Retirer de la banque</button></div></details>`;
   }).join("");
 }
+$("bankFilters").addEventListener("click", (e) => { const b = e.target.closest("[data-bf]"); if (!b) return; bankFilter = b.dataset.bf; renderBank(); });
 $("bankList").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; const fl = loadFlags(), gone = fl.splice(+b.dataset.rm, 1)[0]; if (gone) flagGone([gone.key]); store.set("flags", fl); renderBank(); });
 $("bankClear").onclick = () => { if (confirm("Vider toute ta banque de questions ?")) { flagGone(loadFlags().map((f) => f.key)); store.set("flags", []); renderBank(); } };
 $("bankGo").onclick = () => startGame("bank");
+$("bankQuick").onclick = () => { bankFilter = "all"; startGame("bank"); };
+
+/* Calculs personnels : un petit évaluateur sûr (aucun eval), résultat toujours positif et saisissable au clavier */
+OP_BY_ID.custom = { id: "custom", label: "Mon calcul", sym: "✎" };
+function parseCalc(raw) {
+  const s = String(raw || "").toLowerCase().replace(/\s+/g, "").replace(/,/g, ".").replace(/[×x*·]/g, "*").replace(/[÷:\/]/g, "/").replace(/[−–—]/g, "-");
+  if (!s) return { err: "Tape un calcul, par exemple 80 × 3,7." };
+  if (s.length > 60 || !/^[0-9.+\-*/()]+$/.test(s)) return { err: "Je ne comprends que les chiffres, + − × ÷, les parenthèses et la virgule." };
+  let i = 0;
+  const number = () => { const m = s.slice(i).match(/^(\d+\.?\d*|\.\d+)/); if (!m) throw new Error("syntaxe"); i += m[0].length; return parseFloat(m[0]); };
+  const factor = () => { if (s[i] === "-") { i++; return -factor(); } if (s[i] === "+") { i++; return factor(); } if (s[i] === "(") { i++; const v = expr(); if (s[i] !== ")") throw new Error("parenthèse"); i++; return v; } return number(); };
+  const term = () => { let v = factor(); while (s[i] === "*" || s[i] === "/") { const o = s[i++], r = factor(); if (o === "/" && r === 0) throw new Error("zéro"); v = o === "*" ? v * r : v / r; } return v; };
+  const expr = () => { let v = term(); while (s[i] === "+" || s[i] === "-") { const o = s[i++], r = term(); v = o === "+" ? v + r : v - r; } return v; };
+  let v; try { v = expr(); if (i !== s.length) throw new Error("syntaxe"); } catch (e) { return { err: e.message === "zéro" ? "Division par zéro : ce calcul n'a pas de résultat." : "Je n'arrive pas à lire ce calcul. Vérifie les parenthèses et les signes." }; }
+  if (!isFinite(v) || Math.abs(v) > 1e9) return { err: "Le résultat est trop grand." };
+  if (v < 0) return { err: "Le résultat est négatif : le clavier n'a pas de touche moins. Choisis un autre calcul." };
+  // affichage lisible : 80×3.7 -> 80 × 3,7
+  let html = "", prev = "";
+  for (let k = 0; k < s.length;) {
+    const m = s.slice(k).match(/^(\d+\.?\d*|\.\d+)/);
+    if (m) { html += m[0].replace(".", ","); k += m[0].length; prev = "n"; continue; }
+    const c = s[k++], unary = c === "-" && (prev === "" || prev === "o" || prev === "(");
+    if (c === "(") { html += "("; prev = "("; } else if (c === ")") { html += ")"; prev = ")"; }
+    else if (unary) { html += MINUS; prev = "u"; } else { html += ` ${c === "*" ? TIMES : c === "/" ? DIV : c === "-" ? MINUS : "+"} `; prev = "o"; }
+  }
+  const exactDec = Math.abs(v * 10000 - Math.round(v * 10000)) < 1e-6, ans = round4(v);
+  let why;
+  const two = s.match(/^(\d+)([+\-*/])(\d+)$/), dec = s.match(/^(\d*\.?\d+)\*(\d*\.?\d+)$/);
+  if (two) { const a = +two[1], b = +two[3], o = two[2]; if (o === "+") why = whyAdd(a, b); else if (o === "-" && a > b) why = whySub(a, b); else if (o === "*") why = whyMul(a, b); else if (o === "/" && b && a % b === 0) why = whyDiv(a, b, a / b); }
+  else if (dec && /\./.test(s)) { const d1 = (dec[1].split(".")[1] || "").length, d2 = (dec[2].split(".")[1] || "").length, i1 = Math.round(parseFloat(dec[1]) * 10 ** d1), i2 = Math.round(parseFloat(dec[2]) * 10 ** d2); why = meth("Oublie les virgules", `${i1} × ${i2} = ${fmt(i1 * i2)}. Il y a ${d1 + d2} chiffre${d1 + d2 > 1 ? "s" : ""} après la virgule en tout, donc on les remet : ${fmt(ans)}.`); }
+  if (!why) why = meth("Priorités", `parenthèses d'abord, puis × et ÷ de gauche à droite, puis + et −. Résultat : ${fmt(ans)}.`);
+  return { html, ans, exact: exactDec, why, v };
+}
+function addCustom() {
+  const raw = ($("customExpr") || {}).value, r = parseCalc(raw), er = $("customErr");
+  const fail = (m) => { er.textContent = m; er.hidden = false; };
+  if (r.err) return fail(r.err);
+  const q = { op: "custom", html: r.html, hasSlot: false, ans: r.ans, tol: r.exact ? 0 : Math.max(.01 * r.ans, .005), center: r.exact ? undefined : r.v, hint: r.exact ? undefined : "à 1 % près", why: r.why };
+  if (isFlagged(q)) return fail("Ce calcul est déjà dans ta banque.");
+  er.hidden = true; setFlag(q, true); $("customExpr").value = ""; flagToast("Calcul ajouté à ta banque"); renderBank();
+}
+$("customAdd").onclick = addCustom;
+$("customExpr").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } });
+$("customExpr").addEventListener("input", () => { $("customErr").hidden = true; });
+
+/* Drapeau sur n'importe quel calcul d'une séance terminée (bonne ou mauvaise réponse) */
+let lastItems = [];
+const flagLabel = (on) => on ? "⚑ Dans ma banque" : "⚑ Garder dans ma banque";
+const flagBtnHTML = (x) => { const on = isFlagged(x); return `<button class="chip flagit" type="button" data-f="${x._i}" aria-pressed="${on}">${flagLabel(on)}</button>`; };
+$("results").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  const it = lastItems[+b.dataset.f]; if (!it) return;
+  const on = !isFlagged(it); setFlag(it, on);
+  document.querySelectorAll(`#results [data-f="${b.dataset.f}"]`).forEach((x) => { x.setAttribute("aria-pressed", String(on)); x.textContent = flagLabel(on); });
+  flagToast(on ? "Ajoutée à ta banque de questions" : "Retirée de ta banque");
+});
 
 /* ---------- Stats par type de calcul (points faibles) ---------- */
 let TOT = null;
@@ -1296,7 +1384,7 @@ function bump(op, ok) {
 }
 function weakOps() {
   const st = allStats();
-  return Object.keys(st).filter((o) => OP_BY_ID[o] && st[o].n >= 5).map((o) => ({ id: o, rate: st[o].bad / st[o].n }))
+  return Object.keys(st).filter((o) => OP_BY_ID[o] && GEN[o] && st[o].n >= 5).map((o) => ({ id: o, rate: st[o].bad / st[o].n }))
     .filter((x) => x.rate > .05).sort((a, b) => b.rate - a.rate).slice(0, 3);
 }
 function chooseOp() {
@@ -1580,13 +1668,13 @@ function finalizeDaily(g, correct, total, ms) {
 function startGame(kind) {
   if (document.body.classList.contains("gated")) return;
   const daily = kind === true, psy0 = kind === "psy0", bank = kind === "bank";
-  if (bank && !loadFlags().length) return;
+  if (bank && !bankFiltered().length) return;
   if (daily ? store.get("daily", {})[dateKey()] : !psy0 && !bank && !settings.ops.length) return;
   sfx.init();
   if (daily) { const d = store.get("daily", {}), day0 = dateKey(); d[day0] = { correct: 0, total: 0, ms: 0, partial: true }; store.set("daily", d); updateStreak(day0); }
   const base = { items: [], correct: 0, start: performance.now(), input: "", q: null, waiting: false, last: "", daily: false, psy0: false, bank: false, weak: false, rng: null };
   G = bank
-    ? Object.assign(base, { bank: true, ops: [], level: 1, timer: 0, count: Math.min(loadFlags().length, 50), queue: loadFlags().slice().sort(() => Math.random() - .5).slice(0, 50), qi: 0 })
+    ? Object.assign(base, { bank: true, ops: [], level: 1, timer: 0, count: Math.min(bankFiltered().length, 50), queue: bankFiltered().slice().sort(() => Math.random() - .5).slice(0, 50), qi: 0 })
     : daily
     ? Object.assign(base, { daily: true, day: dateKey(), ops: [...DAILY.ops], level: 1, timer: DAILY.timer, count: 0, rng: mulberry32(seedOf("calcul-mental|" + dateKey() + (RESET_MAP[dateKey()] ? "|" + DAILY_RESET_ID : ""))) })
     : psy0
@@ -1613,6 +1701,7 @@ function updateClock() {
   }
 }
 function nextQuestion() {
+  clearTimeout(G.advTimer);
   let q, op, guard = 0;
   if (G.daily) G.level = dailyLevel(G.items.length);
   else if (G.psy0) G.level = Math.min(2, 1 + Math.floor(G.items.length / 8)); // planches : niveau Intermédiaire (celui des vraies planches), puis Difficile
@@ -1688,14 +1777,14 @@ function submitPick() {
   const chosen = [...G.sel].sort((a, b) => a - b);
   if (!chosen.length && !G.none) { $("question").classList.add("shake"); setTimeout(() => $("question").classList.remove("shake"), 260); return; }
   const q = G.q, ok = chosen.join() === q.ans.join();
-  G.items.push({ pick: true, items: q.items, ans: q.ans, chosen, op: q.op, ok, why: q.why, ms: performance.now() - q.t0 }); bump(q.op, ok); bankUpdate(ok); saveDailyProgress();
+  G.items.push({ pick: true, html: q.html, items: q.items, ans: q.ans, chosen, op: q.op, ok, why: q.why, ms: performance.now() - q.t0 }); bump(q.op, ok); bankUpdate(ok); saveDailyProgress();
   $("question").querySelectorAll("button.pick[data-i]").forEach((b, i) => {
     b.classList.add("reveal"); b.disabled = true;
     if (q.items[i].bad) b.classList.add("isfalse"); else if (G.sel.has(i)) b.classList.add("wrong");
   });
   { const nb = $("question").querySelector("button[data-none]"); if (nb) { nb.disabled = true; nb.classList.add("reveal"); if (!q.ans.length) nb.classList.add("right"); else if (G.none) nb.classList.add("wrong"); } }
   G.waiting = true; G.flash = ok;
-  if (ok) { G.correct++; sfx.ok(); setTimeout(() => { if (G && G.waiting) afterAnswer(); }, 700); }
+  if (ok) { G.correct++; sfx.ok(); G.advTimer = setTimeout(() => { if (G && G.waiting) afterAnswer(); }, 700); }
   else {
     $("go").textContent = "Suivant";
     showCorrection(q.ans.length ? "Les fausses étaient : <b>" + q.ans.map((i) => "n°" + (i + 1)).join(", ") + "</b>" : "<b>Aucune</b> n'était fausse");
@@ -1705,13 +1794,13 @@ function submit() {
   const v = parseInput(G.input);
   if (Number.isNaN(v)) { $("answer").classList.add("shake"); setTimeout(() => $("answer").classList.remove("shake"), 260); return; }
   const ok = Math.abs(v - (G.q.center !== undefined ? G.q.center : G.q.ans)) <= (G.q.tol || 0) + 1e-9;
-  G.items.push({ html: G.q.html, hasSlot: G.q.hasSlot, op: G.q.op, ans: G.q.ans, given: v, ok, why: G.q.why, ms: performance.now() - G.q.t0 }); bump(G.q.op, ok); bankUpdate(ok); saveDailyProgress();
+  G.items.push({ html: G.q.html, hasSlot: G.q.hasSlot, long: G.q.long, hint: G.q.hint, tol: G.q.tol, center: G.q.center, op: G.q.op, ans: G.q.ans, given: v, ok, why: G.q.why, ms: performance.now() - G.q.t0 }); bump(G.q.op, ok); bankUpdate(ok); saveDailyProgress();
   if (ok) {
     G.correct++;
     sfx.ok();
     renderAnswer("ok");
     G.flash = true; G.waiting = true;
-    setTimeout(() => { if (G && G.waiting) afterAnswer(); }, 220);
+    G.advTimer = setTimeout(() => { if (G && G.waiting) afterAnswer(); }, 220);
   } else {
     renderAnswer("bad");
     const shown = G.q.hasSlot ? G.q.html.replace(SLOT, `<b>${fmt(G.q.ans)}</b>`) : `${G.q.html} = <b>${fmt(G.q.ans)}</b>`;
@@ -1762,15 +1851,16 @@ function endGame() {
   $("kAcc").textContent = acc + " %";
   $("kAvg").textContent = fmt(Math.round(ms / total / 100) / 10) + " s";
   $("kTime").textContent = fmtTime(ms);
+  g.items.forEach((x, i) => { x._i = i; }); lastItems = g.items;
   const errs = g.items.filter((x) => !x.ok);
   $("errCard").hidden = !errs.length;
   $("errs").innerHTML = errs.map((x) => {
     if (x.pick) {
       const num = (a) => a.length ? a.map((i) => "n°" + (i + 1)).join(", ") : "aucune";
-      return `<li>${x.items.map((it, i) => `<div class="e-q">${i + 1}. ${it.html} ${it.bad ? `<b style="color:var(--bad)">✗</b>` : ""}</div>`).join("")}<div class="e-a">Ta réponse : <s>${num(x.chosen)}</s> · Fausses : <b>${num(x.ans)}</b></div></li>`;
+      return `<li>${x.items.map((it, i) => `<div class="e-q">${i + 1}. ${it.html} ${it.bad ? `<b style="color:var(--bad)">✗</b>` : ""}</div>`).join("")}<div class="e-a">Ta réponse : <s>${num(x.chosen)}</s> · Fausses : <b>${num(x.ans)}</b></div><div style="margin-top:6px">${flagBtnHTML(x)}</div></li>`;
     }
     const q = x.hasSlot ? x.html : `${x.html} = ${SLOT}`;
-    return `<li><div class="e-q">${q}</div><div class="e-a">Ta réponse : <s>${fmt(x.given)}</s> · Bonne réponse : <b>${fmt(x.ans)}</b></div></li>`;
+    return `<li><div class="e-q">${q}</div><div class="e-a">Ta réponse : <s>${fmt(x.given)}</s> · Bonne réponse : <b>${fmt(x.ans)}</b></div><div style="margin-top:6px">${flagBtnHTML(x)}</div></li>`;
   }).join("");
   const ordered = [...g.items.filter((x) => !x.ok), ...g.items.filter((x) => x.ok)];
   $("tipsList").innerHTML = ordered.map((x) => {
@@ -1778,7 +1868,7 @@ function endGame() {
     let err = "";
     if (!x.ok && !x.pick) err = `<b>Ton erreur :</b> ${fmt(x.given)} au lieu de ${fmt(x.ans)}. ${diagnose(x.given, x.ans)}<br><br>`;
     else if (!x.ok && x.pick) { const miss = x.ans.filter((i) => !x.chosen.includes(i)), extra = x.chosen.filter((i) => !x.ans.includes(i)); err = `<b>Ton erreur :</b> ${extra.length ? "tu as coché à tort " + extra.map((i) => "n°" + (i + 1)).join(", ") + ". " : ""}${miss.length ? "Tu as oublié " + miss.map((i) => "n°" + (i + 1)).join(", ") + "." : ""}<br><br>`; }
-    return `<details class="tipitem"><summary><span class="mark ${x.ok ? "ok" : "ko"}">${x.ok ? "✓" : "✗"}</span><span class="tq">${q}</span></summary><div class="why">${err}${x.why || ""}</div></details>`;
+    return `<details class="tipitem"><summary><span class="mark ${x.ok ? "ok" : "ko"}">${x.ok ? "✓" : "✗"}</span><span class="tq">${q}</span></summary><div class="why">${err}${x.why || ""}<div style="margin-top:8px">${flagBtnHTML(x)}</div></div></details>`;
   }).join("");
   $("tipsCard").hidden = true; $("tipsBtn").textContent = "Astuces";
   show("results");
