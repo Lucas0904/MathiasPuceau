@@ -1670,10 +1670,10 @@ function cadPlan(now = new Date()) {
   const A = (title, ops, level, timer) => ({ id: "A", title, ops, level, timer });
   const B = (timer) => ({ id: "B", title: "Planches PSY0", psy0: true, timer });
   const ph = [
-    { to: new Date(2027, 0, 4), name: "Phase 0 · découverte", txt: "Séances courtes pour retrouver le rythme.", A: A("Calcul de base", mix, 1, 300), B: B(300) },
-    { to: new Date(2027, 2, 29), name: "Phase 1 · fondations", txt: "La régularité d'abord, la vitesse ensuite.", A: A("Calcul de base", mix, 1, 480), B: B(480) },
-    { to: new Date(2027, 5, 14), name: "Phase 2 · vitesse et volume", txt: "Même précision, moins de temps par calcul.", A: A("Calcul mixte", mix2, 2, 600), B: B(600) },
-    { to: new Date(2027, 7, 30), name: "Phase 3 · affûtage", txt: "Durées proches du vrai test, de chez toi, sans pause.", A: A("Conditions PSY0", mix3, 2, 720), B: B(720) },
+    { to: new Date(2027, 0, 4), name: "Phase 0 · découverte", txt: "Séances courtes pour retrouver le rythme.", A: A("Calcul de base", mix, 1, 600), B: B(600) },
+    { to: new Date(2027, 2, 29), name: "Phase 1 · fondations", txt: "La régularité d'abord, la vitesse ensuite.", A: A("Calcul de base", mix, 1, 900), B: B(900) },
+    { to: new Date(2027, 5, 14), name: "Phase 2 · vitesse et volume", txt: "Même précision, moins de temps par calcul.", A: A("Calcul mixte", mix2, 2, 1200), B: B(1200) },
+    { to: new Date(2027, 7, 30), name: "Phase 3 · affûtage", txt: "Durées proches du vrai test, de chez toi, sans pause.", A: A("Conditions PSY0", mix3, 2, 1200), B: B(1200) },
     { to: new Date(2027, 8, 6), name: "Semaine du PSY0", txt: "Reste léger et dors bien.", A: A("Rappel léger", mix, 1, 300), B: B(300) }
   ];
   const p = ph.find((x) => d0 < x.to) || Object.assign({}, ph[3], { name: "Après le PSY0 · entretien du niveau" });
