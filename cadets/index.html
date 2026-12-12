@@ -208,11 +208,11 @@ RYANAIR.forEach(function (i) { ALL_IDS.push(i[0]); });
 var KS = "cad.state", KA = "cad.acct", KT = "cad.tab";
 function lg(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
 function sv(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-function norm(s) { s = s || {}; return { c: s.c || {}, j: s.j || {}, x: s.x || {} }; }
+function norm(s) { s = s || {}; return { c: s.c || {}, j: s.j || {}, x: s.x || {}, m: s.m || {}, k: s.k || null }; }
 function canon(x) { if (x === null || typeof x !== "object") return JSON.stringify(x); if (Array.isArray(x)) return "[" + x.map(canon).join(",") + "]"; return "{" + Object.keys(x).sort().map(function (k) { return JSON.stringify(k) + ":" + canon(x[k]); }).join(",") + "}"; }
 function merge(a, b) {
   a = norm(a); b = norm(b);
-  var o = { c: {}, j: {}, x: {} };
+  var o = { c: {}, j: {}, x: {}, m: Object.assign({}, a.m, b.m), k: !a.k ? b.k : !b.k ? a.k : (a.k.at >= b.k.at ? a.k : b.k) };
   Object.keys(Object.assign({}, a.c, b.c)).forEach(function (k) { var p = a.c[k], q = b.c[k]; o.c[k] = !p ? q : !q ? p : (p.at >= q.at ? p : q); });
   Object.keys(Object.assign({}, a.x, b.x)).forEach(function (k) { o.x[k] = Math.max(a.x[k] || 0, b.x[k] || 0); });
   Object.values(a.j).concat(Object.values(b.j)).forEach(function (e) { if (!(o.x[e.id] >= e.at)) o.j[e.id] = e; });
@@ -230,6 +230,81 @@ function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&
 function isoDay(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
 function frDay(s) { var p = s.split("-"); return p[2] + "." + p[1] + "." + p[0]; }
 
+
+/* ---------- Résultats des séances de l'appli Calcul mental (lecture seule) ---------- */
+var CALC_PAGE = "https://lucas0904.github.io/MathiasPuceau/";
+var calcMsg = "", calcCls = "";
+function addCalc(list) {
+  var n = 0;
+  (list || []).forEach(function (x) {
+    if (!x || !x.cad || !x.date) return;
+    var id = "m" + x.date; if (st.m[id]) return;
+    st.m[id] = { id: id, d: x.date, c: x.cad, ok: x.correct | 0, n: x.total | 0, ms: Math.round(x.ms || 0), t: x.timer || 0, l: x.level == null ? null : x.level, f: !!(x.timer && x.ms >= x.timer * 1000 - 3000), at: Date.now() };
+    n++;
+  });
+  return n;
+}
+function calcCode() { return st.k && st.k.v ? st.k.v : null; }
+async function pullCalc(manual) {
+  var added = 0, code = calcCode(), src = "";
+  try { added += addCalc(JSON.parse(localStorage.getItem("cm.history") || "[]")); if (added) src = "cet appareil"; } catch (e) {}
+  if (!code) { try { var pr = JSON.parse(localStorage.getItem("cm.profile") || "null"); if (pr && pr.code) { code = pr.code; st.k = { v: code, at: Date.now() }; added++; } } catch (e) {} }
+  if (code) {
+    try {
+      var x = await fb(), snap = await x.F.getDoc(x.F.doc(x.db, "profils", code));
+      if (snap.exists()) { var dd = snap.data().d; if (typeof dd === "string") dd = JSON.parse(dd); var n2 = addCalc(dd && dd.history); added += n2; src = "ton compte Calcul mental"; calcMsg = "Calcul mental à jour à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "."; calcCls = "ok"; }
+      else { calcMsg = "Aucun compte Calcul mental trouvé avec ce code."; calcCls = "err"; }
+    } catch (e) { calcMsg = "Impossible de joindre ton compte Calcul mental pour l'instant."; calcCls = "err"; }
+  } else if (manual) { calcMsg = "Colle d'abord le code de ton compte Calcul mental (onglet Compte de cette appli)."; calcCls = "err"; }
+  else if (!added) { calcMsg = "Appli Calcul mental non liée : colle son code dans l'onglet Compte."; calcCls = ""; }
+  if (added) { save(); renderAll(); schedulePush(); } else { renderCompte(); }
+}
+function mondayMs() { var n = today(); n.setDate(n.getDate() - ((n.getDay() + 6) % 7)); return n.getTime(); }
+function calcList() { return Object.values(st.m).sort(function (a, b) { return b.d - a.d; }); }
+function rpm(s) { return s.ms > 0 ? s.ok / (s.ms / 60000) : 0; }
+function fr1(v) { return v.toFixed(1).replace(".", ","); }
+function fmtMin(ms) { var t = Math.round(ms / 1000); return Math.floor(t / 60) + " min" + (t % 60 ? " " + ("0" + (t % 60)).slice(-2) + " s" : ""); }
+function calcWeekHtml() {
+  var mon = mondayMs(), out = {};
+  calcList().filter(function (s) { return s.d >= mon && s.f; }).forEach(function (s) { if (!out[s.c] || s.d > out[s.c].d) out[s.c] = s; });
+  return '<p class="sub" style="margin:0"><b>Calcul mental cette semaine</b></p><ul class="plain">' + ["A", "B"].map(function (c) {
+    var s = out[c]; return "<li>Séance " + (c === "A" ? 1 : 2) + " : " + (s ? "✓ " + s.ok + " justes sur " + s.n + " en " + fmtMin(s.ms) : "à faire") + "</li>";
+  }).join("") + "</ul>";
+}
+function calcChart() {
+  var pts = calcList().filter(function (s) { return s.f && s.ms >= 60000; }).reverse();
+  if (pts.length < 2) return '<p class="sub">Pas encore assez de séances terminées pour tracer une courbe : il en faut au moins 2.</p>';
+  var W = 340, H = 140, L = 34, R = 10, T = 10, B = 24, x0 = pts[0].d, x1 = pts[pts.length - 1].d;
+  var ymax = Math.max.apply(null, pts.map(rpm)) * 1.15 || 1;
+  function X(d) { return L + (x1 === x0 ? 0.5 : (d - x0) / (x1 - x0)) * (W - L - R); }
+  function Y(v) { return H - B - (v / ymax) * (H - T - B); }
+  function fd(d) { var z = new Date(d); return ("0" + z.getDate()).slice(-2) + "." + ("0" + (z.getMonth() + 1)).slice(-2); }
+  var g = '<line x1="' + L + '" y1="' + Y(0) + '" x2="' + (W - R) + '" y2="' + Y(0) + '" stroke="var(--line)"/><line x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + Y(0) + '" stroke="var(--line)"/>' +
+    '<text x="' + (L - 4) + '" y="' + (T + 8) + '" text-anchor="end" font-size="10" fill="var(--mute)">' + Math.round(ymax) + '</text><text x="' + (L - 4) + '" y="' + Y(0) + '" text-anchor="end" font-size="10" fill="var(--mute)">0</text>' +
+    '<text x="' + L + '" y="' + (H - 6) + '" font-size="10" fill="var(--mute)">' + fd(x0) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" font-size="10" fill="var(--mute)">' + fd(x1) + '</text>';
+  [["A", "var(--acc)"], ["B", "var(--warn)"]].forEach(function (se) {
+    var q = pts.filter(function (s) { return s.c === se[0]; });
+    if (q.length > 1) g += '<polyline fill="none" stroke="' + se[1] + '" stroke-width="2" points="' + q.map(function (s) { return X(s.d).toFixed(1) + "," + Y(rpm(s)).toFixed(1); }).join(" ") + '"/>';
+    q.forEach(function (s) { g += '<circle cx="' + X(s.d).toFixed(1) + '" cy="' + Y(rpm(s)).toFixed(1) + '" r="3.5" fill="' + se[1] + '"/>'; });
+  });
+  return '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Bonnes réponses par minute, séance après séance">' + g + '</svg>' +
+    '<p class="sub"><span style="color:var(--acc)">●</span> Séance 1 (calcul) · <span style="color:var(--warn)">●</span> Séance 2 (planches PSY0) · axe vertical : bonnes réponses par minute.</p>';
+}
+function calcSection() {
+  var L = calcList(), full = L.filter(function (s) { return s.f; });
+  var h = '<section class="card"><h2>Calcul mental</h2><p class="sub">Les résultats des séances du Programme Cadets faites dans ton <a href="' + CALC_PAGE + '">appli Calcul mental</a>, relus automatiquement.</p>' + calcWeekHtml();
+  if (full.length) {
+    var last4 = full.slice(0, 4), avg = last4.reduce(function (a, s) { return a + rpm(s); }, 0) / last4.length, best = Math.max.apply(null, full.map(rpm));
+    h += '<p style="margin:0">' + full.length + " séance" + (full.length > 1 ? "s" : "") + " terminée" + (full.length > 1 ? "s" : "") + ". Rythme des 4 dernières : " + fr1(avg) + " bonnes réponses par minute. Meilleur : " + fr1(best) + ".</p>";
+  }
+  h += calcChart();
+  if (L.length) h += '<div style="overflow-x:auto"><table class="sumtab"><tr><th>Date</th><th>Séance</th><th>Justes</th><th>Durée</th><th>Par min</th></tr>' + L.slice(0, 12).map(function (s) {
+    return "<tr><td>" + frDay(isoDay(new Date(s.d))) + "</td><td>" + (s.c === "A" ? "1" : "2") + (s.f ? "" : " (arrêtée)") + '</td><td class="n">' + s.ok + " sur " + s.n + '</td><td class="n">' + fmtMin(s.ms) + '</td><td class="n">' + fr1(rpm(s)) + "</td></tr>";
+  }).join("") + "</table></div>";
+  h += '<button class="btn sec" id="calcPull" type="button">Mettre à jour maintenant</button><p class="status ' + calcCls + '">' + esc(calcMsg) + "</p></section>";
+  return h;
+}
+
 /* ---------- Rendu : programme ---------- */
 function checks(items) {
   return '<ul class="chk">' + items.map(function (i) {
@@ -241,7 +316,7 @@ function renderProg() {
   var cur = curPhase(), h = "";
   h += '<section class="card now" style="margin-bottom:14px"><span class="tag cur">En cours</span><h2>' + esc(cur.name) + '</h2><p class="sub">' + esc(cur.tag) + '</p><p style="margin:0">' + esc(cur.intro) + '</p>';
   if (cur.week) h += '<dl class="week">' + cur.week.map(function (d) { return "<dt>" + d[0] + "</dt><dd>" + esc(d[1]) + "</dd>"; }).join("") + "</dl>";
-  h += '<a class="btn" href="' + APP_URL + '">Ouvrir mes séances de calcul mental</a></section>';
+  h += calcWeekHtml() + '<a class="btn" href="' + CALC_PAGE + '">Ouvrir mes séances de calcul mental</a></section>';
 
   h += '<section class="card" style="margin-bottom:14px"><h2>Repères et règles du jeu</h2><dl class="dates">' +
     '<dt>Mi-juin</dt><dd>Ouverture de la campagne Cadets (2026 : 15 juin au 31 juillet). Dossier avec CV et lettre en français, 200 € de frais.</dd>' +
@@ -282,6 +357,7 @@ function renderJour() {
     h += '<section class="card"><h2>Par test</h2><div style="overflow-x:auto"><table class="sumtab"><tr><th>Test</th><th>Dernier</th><th>Meilleur</th><th>Moyenne</th></tr>' +
       rows.map(function (r) { return "<tr><td>" + esc(r.t) + '</td><td class="n">' + r.last + '</td><td class="n">' + r.best + '</td><td class="n">' + (r.sum / r.n).toFixed(1).replace(".", ",") + "</td></tr>"; }).join("") + "</table></div><p class=\"sub\">Trié du plus faible au plus fort, d'après le dernier stanine : commence par le haut de la liste.</p></section>";
   }
+  h += calcSection();
   h += '<section class="card"><h2>Historique</h2>' + (list.length ? '<ul class="ents">' + list.slice(0, 60).map(function (e) {
     return '<li><span class="st">' + e.s + '</span><span>' + esc(e.t) + '<br><span class="sub">' + frDay(e.d) + '</span></span><button type="button" data-del="' + e.id + '">Supprimer</button></li>';
   }).join("") + "</ul>" : '<p class="sub">Aucune entrée pour l\'instant. Ajoute tes premiers stanines de la phase 0.</p>') + "</section>";
@@ -312,6 +388,11 @@ function renderCompte() {
     '<textarea id="data" hidden spellcheck="false"></textarea><button class="btn sec" id="imp" type="button" hidden>Restaurer depuis ce texte</button>' +
     '<button class="btn bad" id="rc" type="button">Décocher toutes les cases</button>' +
     '<button class="btn bad" id="rj" type="button">Vider le journal</button></section>';
+  var cc = calcCode();
+  h += '<section class="card"><h2>Appli Calcul mental</h2>' + (cc
+    ? '<p style="margin:0">Liée. Les séances du programme faites dans l\'appli Calcul mental apparaissent ici (onglet Journal).</p><code class="k">' + cc.slice(0, 4) + "…" + cc.slice(-4) + '</code><button class="btn sec" id="calcPull2" type="button">Mettre à jour maintenant</button><button class="btn bad" id="calcUnlink" type="button">Délier</button>'
+    : '<p style="margin:0">Pour voir ici tes séances de calcul mental, colle le code de ton compte Calcul mental (onglet Compte de cette appli, puis « Copier le code »). Une seule fois : le lien suit ton compte Programme Cadets.</p><label class="f">Code du compte Calcul mental<input type="text" id="ccin" placeholder="Code de 24 caractères" autocomplete="off"></label><button class="btn" id="calcLink" type="button">Lier mon compte Calcul mental</button>') +
+    '<p class="status ' + calcCls + '">' + esc(calcMsg) + "</p></section>";
   $("compte").innerHTML = h;
 }
 function setMsg(m, c) { syncMsg = m; syncCls = c || ""; var e = $("sm"); if (e) { e.textContent = m; e.className = "status " + (c || ""); } }
@@ -358,6 +439,9 @@ document.addEventListener("click", function (e) {
     case "copyCode": copy(acct.code); break;
     case "syncNow": push(); break;
     case "logout": if (confirm("Te déconnecter ? Les données restent sur cet appareil.")) { acct = null; sv(KA, null); if (unsub) { unsub(); unsub = null; } setMsg("", ""); renderCompte(); } break;
+    case "calcPull": case "calcPull2": pullCalc(true); break;
+    case "calcLink": var cc2 = codeFrom($("ccin").value); if (!cc2) { calcMsg = "Code non reconnu : il fait 24 caractères, lettres minuscules et chiffres."; calcCls = "err"; renderCompte(); break; } st.k = { v: cc2, at: Date.now() }; save(); schedulePush(); pullCalc(true); break;
+    case "calcUnlink": if (confirm("Délier l'appli Calcul mental ? Les séances déjà relues restent affichées.")) { st.k = { v: null, at: Date.now() }; save(); schedulePush(); calcMsg = ""; renderCompte(); } break;
     case "exp": var ta = $("data"); ta.hidden = false; $("imp").hidden = false; ta.value = JSON.stringify(st); ta.select(); break;
     case "imp": try { var o = JSON.parse($("data").value); st = merge(st, o); changed(); setMsg("Données restaurées.", "ok"); } catch (er) { setMsg("Texte illisible : colle le texte complet de la sauvegarde.", "err"); } break;
     case "rc": if (confirm("Décocher toutes les cases ?")) { var n = Date.now(); ALL_IDS.forEach(function (i) { st.c[i] = { v: false, at: n }; }); changed(); } break;
@@ -410,7 +494,8 @@ async function connect() {
 })();
 renderAll(); showTab(tab);
 if (acct) { connect(); push(); }
-document.addEventListener("visibilitychange", function () { if (!document.hidden) { renderStats(); if (acct) push(); } });
+pullCalc(false);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) { renderStats(); if (acct) push(); pullCalc(false); } });
 if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }
 })();
 </script>
