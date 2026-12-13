@@ -254,6 +254,17 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
   <div id="tabPlay">
   <button class="btn secondary" id="bankQuick" type="button" hidden style="margin-bottom:12px"></button>
 
+  <section class="card" id="cadCard">
+    <h2>Programme Cadets <span class="badge" id="cadBadge"></span></h2>
+    <p class="level-desc" id="cadDesc" style="margin:0 0 12px"></p>
+    <div id="cadList"></div>
+    <div id="cadLinkBox" hidden>
+      <input id="cadCode" type="text" placeholder="Code de liaison de Programme Cadets" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;margin-bottom:8px">
+      <div class="row2"><button class="btn secondary" id="cadPaste" type="button">Coller</button><button class="btn" id="cadLink" type="button">Lier</button></div>
+    </div>
+    <button class="btn secondary" id="cadUnlink" type="button" hidden style="margin-top:8px;min-height:42px;font-size:14px">Délier Programme Cadets</button>
+  </section>
+
   <section class="card daily" id="dailyCard">
     <h2>Défi du jour <span class="badge" id="streakBadge"></span></h2>
     <p class="level-desc" id="dailyDesc" style="margin:0 0 12px"></p>
@@ -408,6 +419,7 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
     <div class="big" id="resScore"></div>
     <p class="msg" id="resMsg"></p>
     <span class="newrec" id="resRec" hidden>Nouveau record !</span>
+    <p class="msg" id="resCad" hidden></p>
   </div>
   <div class="kpis">
     <div class="kpi"><b id="kAcc"></b><span>Précision</span></div>
@@ -1196,7 +1208,7 @@ function refreshHome() {
   $("optSound").setAttribute("aria-pressed", String(settings.sound !== false));
   $("optWeak").setAttribute("aria-pressed", String(!!settings.weak));
   $("psyBtn").textContent = "Séance PSY0 (planches) · " + fmtTime((settings.timer || 600) * 1000);
-  renderDaily(); renderBank(); renderNotif(); renderAccount(); renderProgress(); if (mainTab === "stats") renderStats();
+  renderDaily(); renderCadets(); cadRefresh(); renderBank(); renderNotif(); renderAccount(); renderProgress(); if (mainTab === "stats") renderStats();
   const r = store.get("records", {})[recordKey()];
   $("recordLine").textContent = r ? "Record avec ces réglages : " + describeRecord(r) : "";
   const h = store.get("history", []);
@@ -1665,6 +1677,71 @@ function finalizeDaily(g, correct, total, ms) {
   const d = store.get("daily", {}); d[g.day] = { correct, total, ms: Math.round(ms) };
   store.set("daily", d); updateStreak(g.day); pushDuel(g.day, d[g.day]); return d[g.day];
 }
+/* ---------- Lien avec Programme Cadets (appli séparée) : séances du programme faites ici, résultat envoyé tout seul ---------- */
+const CAD_FB = { apiKey: "AIzaSyAtP9xqKg4p1F42SFZs3btAVgn77yXK8kI", authDomain: "programme-cadets.firebaseapp.com", projectId: "programme-cadets", storageBucket: "programme-cadets.firebasestorage.app", messagingSenderId: "468746991872", appId: "1:468746991872:web:ae43d66cf420fada041be5" };
+let cadFs = null;
+const cadApi = {
+  async fs() { if (!cadFs) { const A = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"), F = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"); cadFs = { F, db: F.getFirestore(A.initializeApp(CAD_FB, "cadets")) }; } return cadFs; },
+  async plan(code) { if (window.CM_FAKE_CAD) return window.CM_FAKE_CAD.plan(code); const { F, db } = await this.fs(); const r = await F.getDoc(F.doc(db, "calclinks", code)); return r.exists() ? r.data() : null; },
+  async post(code, id, item) { if (window.CM_FAKE_CAD) return window.CM_FAKE_CAD.post(code, id, item); const { F, db } = await this.fs(); return F.setDoc(F.doc(db, "calclinks", code, "items", id), item); }
+};
+const cadCode = () => store.get("cadLink", "");
+let cadPlanAt = 0, cadBusy = false;
+const mondayOf = (d) => { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
+const isoDay = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+async function cadFlush() {
+  const q = store.get("cadQueue", []); if (!q.length || !navigator.onLine) return;
+  const left = [];
+  for (const x of q) { try { await cadApi.post(x.code, x.id, x.item); } catch (e) { left.push(x); } }
+  store.setQuiet("cadQueue", left);
+}
+async function cadRefresh(force) {
+  const code = cadCode(); if (!code || cadBusy) return;
+  if (!force && Date.now() - cadPlanAt < 60000) return;
+  cadBusy = true;
+  try { await cadFlush(); const pl = await cadApi.plan(code); cadPlanAt = Date.now(); store.setQuiet("cadPlan", pl ? { sessions: pl.sessions || [], done: pl.done || [], at: Date.now() } : null); }
+  catch (e) {} finally { cadBusy = false; }
+  renderCadets();
+}
+function renderCadets() {
+  const code = cadCode(), pl = store.get("cadPlan", null), card = $("cadCard");
+  $("cadLinkBox").hidden = !!code; $("cadUnlink").hidden = !code;
+  const list = $("cadList"); list.innerHTML = "";
+  if (!code) { $("cadBadge").textContent = ""; $("cadDesc").textContent = "Les séances de calcul mental de ton programme se font ici, et le résultat repart tout seul. Dans Programme Cadets, Compte, carte « Calcul mental », touche Lier et copie le code, puis colle-le ici."; return; }
+  const m0 = isoDay(mondayOf(new Date())), m1 = isoDay(new Date(mondayOf(new Date()).getTime() + 6 * 864e5));
+  const week = pl ? pl.sessions.filter((x) => x.day >= m0 && x.day <= m1) : [];
+  const doneLocal = store.get("cadDone", []);
+  $("cadBadge").textContent = "";
+  if (!pl) { $("cadDesc").textContent = "Lien actif. Récupération du programme…"; return; }
+  if (!week.length) { $("cadDesc").textContent = "Aucune séance de calcul mental prévue cette semaine dans Programme Cadets."; return; }
+  const nd = week.filter((x) => pl.done.includes(x.id) || doneLocal.includes(x.id)).length;
+  $("cadDesc").textContent = `Cette semaine : ${nd} sur ${week.length} séance${week.length > 1 ? "s" : ""} faite${week.length > 1 ? "s" : ""}. Le résultat est envoyé tout seul à la fin.`;
+  week.forEach((x, i) => {
+    const ok = pl.done.includes(x.id) || doneLocal.includes(x.id);
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (i ? " secondary" : "") + (ok ? " secondary" : ""); b.style.marginTop = i ? "8px" : "0";
+    b.textContent = `${ok ? "✓ " : ""}Séance ${x.n} : ${x.title} · ${fmtTime(x.timer * 1000)}`;
+    b.onclick = () => startGame({ id: x.id, ops: x.ops || [], level: x.level || 1, timer: x.timer, psy0: !!x.psy0 });
+    list.appendChild(b);
+  });
+}
+async function cadSubmit(g, total, ms) {
+  const code = cadCode(); if (!code || !g.cad) return false;
+  const at = Date.now(), id = g.cad + "-" + at.toString(36);
+  const item = { sid: String(g.cad), at, c: g.correct | 0, t: total | 0, ms: Math.round(ms), tm: g.timer | 0 };
+  const done = store.get("cadDone", []); if (!done.includes(g.cad)) { done.push(g.cad); store.setQuiet("cadDone", done.slice(-60)); }
+  try { await cadApi.post(code, id, item); return true; }
+  catch (e) { const q = store.get("cadQueue", []); q.push({ code, id, item }); store.setQuiet("cadQueue", q.slice(-30)); return false; }
+}
+$("cadPaste").onclick = async () => { try { $("cadCode").value = await navigator.clipboard.readText(); } catch (e) { $("cadCode").focus(); } };
+$("cadLink").onclick = () => {
+  const m = ($("cadCode").value || "").toLowerCase().match(/[a-z0-9]{20,40}/);
+  if (!m) { $("cadDesc").textContent = "Code non reconnu. Copie-le depuis Programme Cadets, Compte, carte « Calcul mental »."; return; }
+  store.setQuiet("cadLink", m[0]); store.setQuiet("cadPlan", null); $("cadCode").value = ""; cadPlanAt = 0; renderCadets(); cadRefresh(true);
+};
+$("cadUnlink").onclick = () => { if (!confirm("Délier Programme Cadets ?")) return; store.setQuiet("cadLink", ""); store.setQuiet("cadPlan", null); store.setQuiet("cadQueue", []); renderCadets(); };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") cadRefresh(); });
+window.addEventListener("online", () => cadRefresh(true));
+
 function startGame(kind) {
   if (document.body.classList.contains("gated")) return;
   const cad = kind && typeof kind === "object" ? kind : null;
@@ -1852,6 +1929,7 @@ function endGame() {
   $("resScore").innerHTML = g.timer ? `${g.correct}<small> justes</small>` : `${g.correct}<small>/${total}</small>`;
   $("resMsg").textContent = acc === 100 ? "Sans faute, bravo !" : acc >= 80 ? "Très bien, continue comme ça !" : acc >= 50 ? "Pas mal, regarde les corrections ci-dessous." : "Courage, chaque séance compte.";
   $("resRec").hidden = !newRec;
+  { const rc = $("resCad"); rc.hidden = true; if (g.cad && complete) { rc.hidden = false; rc.textContent = "Envoi à Programme Cadets…"; cadSubmit(g, total, ms).then((ok) => { rc.textContent = ok ? "Résultat envoyé à Programme Cadets ✓" : "Résultat gardé : il sera envoyé dès que la connexion revient."; cadRefresh(true); }); } }
   $("kAcc").textContent = acc + " %";
   $("kAvg").textContent = fmt(Math.round(ms / total / 100) / 10) + " s";
   $("kTime").textContent = fmtTime(ms);
