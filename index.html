@@ -254,6 +254,13 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
   <div id="tabPlay">
   <button class="btn secondary" id="bankQuick" type="button" hidden style="margin-bottom:12px"></button>
 
+  <section class="card" id="cadCard">
+    <h2>Programme Cadets <span class="badge" id="cadBadge"></span></h2>
+    <p class="level-desc" id="cadDesc" style="margin:0 0 12px"></p>
+    <button class="btn" id="cadA" type="button"></button>
+    <button class="btn secondary" id="cadB" type="button" style="margin-top:8px"></button>
+  </section>
+
   <section class="card daily" id="dailyCard">
     <h2>Défi du jour <span class="badge" id="streakBadge"></span></h2>
     <p class="level-desc" id="dailyDesc" style="margin:0 0 12px"></p>
@@ -1196,13 +1203,13 @@ function refreshHome() {
   $("optSound").setAttribute("aria-pressed", String(settings.sound !== false));
   $("optWeak").setAttribute("aria-pressed", String(!!settings.weak));
   $("psyBtn").textContent = "Séance PSY0 (planches) · " + fmtTime((settings.timer || 600) * 1000);
-  renderDaily(); renderBank(); renderNotif(); renderAccount(); renderProgress(); if (mainTab === "stats") renderStats();
+  renderDaily(); renderCadets(); renderBank(); renderNotif(); renderAccount(); renderProgress(); if (mainTab === "stats") renderStats();
   const r = store.get("records", {})[recordKey()];
   $("recordLine").textContent = r ? "Record avec ces réglages : " + describeRecord(r) : "";
   const h = store.get("history", []);
   $("histCard").hidden = !h.length;
   $("hist").innerHTML = h.slice(0, 10).map((s) =>
-    `<li><span>${s.daily ? "Défi du jour" : s.bank ? "Ma banque de questions" : s.psy0 ? "Séance PSY0 · " + LEVELS[s.level].name : LEVELS[s.level].name + " · " + s.ops.map((o) => OP_BY_ID[o] ? OP_BY_ID[o].sym : "").join(" ")}</span><span class="num">${s.correct}/${s.total} <span class="when">· ${new Date(s.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span></span></li>`).join("");
+    `<li><span>${s.daily ? "Défi du jour" : s.bank ? "Ma banque de questions" : s.cad ? "Séance Cadets " + (s.cad === "A" ? 1 : 2) : s.psy0 ? "Séance PSY0 · " + LEVELS[s.level].name : LEVELS[s.level].name + " · " + s.ops.map((o) => OP_BY_ID[o] ? OP_BY_ID[o].sym : "").join(" ")}</span><span class="num">${s.correct}/${s.total} <span class="when">· ${new Date(s.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span></span></li>`).join("");
 }
 
 /* ---------- Records & historique ---------- */
@@ -1655,6 +1662,39 @@ function show(id) {
   if (id === "home" && typeof updatePending !== "undefined" && updatePending) setTimeout(applyUpdateIfSafe, 50);
 }
 const PSY0_OPS = ["intrus"];
+/* ---------- Programme Cadets : deux séances par semaine, selon la phase du programme d'entraînement (11 déc. 2026 au 4 sept. 2027) ---------- */
+function cadPlan(now = new Date()) {
+  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const week = Math.max(1, Math.floor((d0 - new Date(2026, 11, 11)) / (7 * 864e5)) + 1);
+  const mix = ["add", "sub", "mul", "div"], mix2 = [...mix, "pct", "frac", "dec"], mix3 = ["eq", ...mix2];
+  const A = (title, ops, level, timer) => ({ id: "A", title, ops, level, timer });
+  const B = (timer) => ({ id: "B", title: "Planches PSY0", psy0: true, timer });
+  const ph = [
+    { to: new Date(2027, 0, 4), name: "Phase 0 · découverte", txt: "Séances courtes pour retrouver le rythme.", A: A("Calcul de base", mix, 1, 600), B: B(600) },
+    { to: new Date(2027, 2, 29), name: "Phase 1 · fondations", txt: "La régularité d'abord, la vitesse ensuite.", A: A("Calcul de base", mix, 1, 900), B: B(900) },
+    { to: new Date(2027, 5, 14), name: "Phase 2 · vitesse et volume", txt: "Même précision, moins de temps par calcul.", A: A("Calcul mixte", mix2, 2, 1200), B: B(1200) },
+    { to: new Date(2027, 7, 30), name: "Phase 3 · affûtage", txt: "Durées proches du vrai test, de chez toi, sans pause.", A: A("Conditions PSY0", mix3, 2, 1200), B: B(1200) },
+    { to: new Date(2027, 8, 6), name: "Semaine du PSY0", txt: "Reste léger et dors bien.", A: A("Rappel léger", mix, 1, 300), B: B(300) }
+  ];
+  const p = ph.find((x) => d0 < x.to) || Object.assign({}, ph[3], { name: "Après le PSY0 · entretien du niveau" });
+  return { week, name: p.name, txt: p.txt, A: p.A, B: p.B };
+}
+function cadDone(now = new Date()) {
+  const m = new Date(now.getFullYear(), now.getMonth(), now.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+  const out = {};
+  store.get("history", []).forEach((s) => { if (s && s.cad && s.date >= m.getTime() && s.ms >= s.timer * 1000 - 3000 && (!out[s.cad] || s.date > out[s.cad].date)) out[s.cad] = s; });
+  return out;
+}
+function renderCadets() {
+  const p = cadPlan(), done = cadDone();
+  $("cadBadge").textContent = "Semaine " + p.week;
+  $("cadDesc").textContent = `${p.name}. ${p.txt} Deux séances par semaine, à faire sans calculatrice.`;
+  [["A", p.A, "cadA", 1], ["B", p.B, "cadB", 2]].forEach(([id, ses, btn, n]) => {
+    const d = done[id];
+    $(btn).textContent = `${d ? "✓ " : ""}Séance ${n} : ${ses.title} · ${fmtTime(ses.timer * 1000)}${d ? " · " + d.correct + " justes" : ""}`;
+  });
+}
+
 function saveDailyProgress() {
   if (!G || !G.daily) return;
   const d = store.get("daily", {});
@@ -1667,18 +1707,22 @@ function finalizeDaily(g, correct, total, ms) {
 }
 function startGame(kind) {
   if (document.body.classList.contains("gated")) return;
-  const daily = kind === true, psy0 = kind === "psy0", bank = kind === "bank";
+  const cad = kind && typeof kind === "object" ? kind : null;
+  if (cad) kind = cad.psy0 ? "psy0" : "cad";
+  const daily = kind === true, psy0 = kind === "psy0", bank = kind === "bank", cadK = kind === "cad";
   if (bank && !bankFiltered().length) return;
-  if (daily ? store.get("daily", {})[dateKey()] : !psy0 && !bank && !settings.ops.length) return;
+  if (daily ? store.get("daily", {})[dateKey()] : !psy0 && !bank && !cadK && !settings.ops.length) return;
   sfx.init();
   if (daily) { const d = store.get("daily", {}), day0 = dateKey(); d[day0] = { correct: 0, total: 0, ms: 0, partial: true }; store.set("daily", d); updateStreak(day0); }
-  const base = { items: [], correct: 0, start: performance.now(), input: "", q: null, waiting: false, last: "", daily: false, psy0: false, bank: false, weak: false, rng: null };
+  const base = { items: [], correct: 0, start: performance.now(), input: "", q: null, waiting: false, last: "", daily: false, psy0: false, bank: false, weak: false, rng: null, cad: cad ? cad.id : null };
   G = bank
     ? Object.assign(base, { bank: true, ops: [], level: 1, timer: 0, count: Math.min(bankFiltered().length, 50), queue: bankFiltered().slice().sort(() => Math.random() - .5).slice(0, 50), qi: 0 })
     : daily
     ? Object.assign(base, { daily: true, day: dateKey(), ops: [...DAILY.ops], level: 1, timer: DAILY.timer, count: 0, rng: mulberry32(seedOf("calcul-mental|" + dateKey() + (RESET_MAP[dateKey()] ? "|" + DAILY_RESET_ID : ""))) })
     : psy0
-      ? Object.assign(base, { psy0: true, ops: [...PSY0_OPS], level: 1, timer: settings.timer || 600, count: 0 })
+      ? Object.assign(base, { psy0: true, ops: [...PSY0_OPS], level: 1, timer: cad ? cad.timer : (settings.timer || 600), count: 0 })
+      : cadK
+      ? Object.assign(base, { ops: [...cad.ops], level: cad.level, timer: cad.timer, count: 0 })
       : Object.assign(base, { ops: [...settings.ops], level: settings.level, timer: settings.timer, count: settings.timer ? 0 : settings.count, weak: !!settings.weak });
   $("sTimeBox").hidden = false;
   $("timebar").hidden = !G.timer;
@@ -1822,7 +1866,7 @@ function endGame() {
   const total = g.items.length;
   if (!total) { if (g.daily) finalizeDaily(g, 0, 0, Math.min(performance.now() - g.start, g.timer * 1000)); show("home"); renderHome(); return; }
   const ms = g.timer ? Math.min(performance.now() - g.start, g.timer * 1000) : performance.now() - g.start;
-  const session = { date: Date.now(), level: g.level, ops: g.ops, correct: g.correct, total, ms, timer: g.timer, count: g.count, daily: !!g.daily, psy0: !!g.psy0, bank: !!g.bank };
+  const session = { date: Date.now(), level: g.level, ops: g.ops, correct: g.correct, total, ms, timer: g.timer, count: g.count, daily: !!g.daily, psy0: !!g.psy0, bank: !!g.bank, cad: g.cad || undefined };
   const complete = !g.daily && !g.bank && (g.timer ? ms >= g.timer * 1000 - 300 : g.count && total >= g.count);
   // Record seulement pour une séance menée jusqu'au bout
   let newRec = false;
@@ -1844,7 +1888,7 @@ function endGame() {
     $("shareText").textContent = shareTextFor(day, rec);
   }
   sfx.end();
-  $("resLabel").textContent = g.daily ? `Défi du jour · ${fmtDay(g.day)}` : g.psy0 ? `Séance PSY0 · ${fmtTime(g.timer * 1000)}` : g.bank ? `Ma banque de questions · ${total} question${total > 1 ? "s" : ""}` : `${LEVELS[g.level].name} · ${g.timer ? "Timer " + fmtTime(g.timer * 1000) : (g.count ? g.count + " calculs" : "Libre")}`;
+  $("resLabel").textContent = g.daily ? `Défi du jour · ${fmtDay(g.day)}` : g.cad ? `Séance Cadets ${g.cad === "A" ? 1 : 2} · ${fmtTime(g.timer * 1000)}` : g.psy0 ? `Séance PSY0 · ${fmtTime(g.timer * 1000)}` : g.bank ? `Ma banque de questions · ${total} question${total > 1 ? "s" : ""}` : `${LEVELS[g.level].name} · ${g.timer ? "Timer " + fmtTime(g.timer * 1000) : (g.count ? g.count + " calculs" : "Libre")}`;
   $("resScore").innerHTML = g.timer ? `${g.correct}<small> justes</small>` : `${g.correct}<small>/${total}</small>`;
   $("resMsg").textContent = acc === 100 ? "Sans faute, bravo !" : acc >= 80 ? "Très bien, continue comme ça !" : acc >= 50 ? "Pas mal, regarde les corrections ci-dessous." : "Courage, chaque séance compte.";
   $("resRec").hidden = !newRec;
@@ -1882,6 +1926,8 @@ $("tipsBtn").onclick = () => {
 };
 $("start").onclick = () => startGame();
 $("psyBtn").onclick = () => startGame("psy0");
+$("cadA").onclick = () => startGame(cadPlan().A);
+$("cadB").onclick = () => startGame(cadPlan().B);
 $("again").onclick = () => startGame();
 $("menu").onclick = () => { show("home"); renderHome(); };
 $("quit").onclick = () => { if (G && G.daily && !confirm("Abandonner le défi ? Ton score du jour sera enregistré tel quel, sans seconde chance.")) return; endGame(); };

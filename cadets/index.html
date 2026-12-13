@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Programme Cadets</title>
+<meta name="description" content="Programme d'entraînement aux tests Air France Cadets et Ryanair, de décembre 2026 à septembre 2027.">
+<meta name="theme-color" content="#0f2233">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cadets">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#f2f5f8;--card:#fff;--ink:#12202f;--mute:#53647a;--line:#d5dde6;--acc:#0b6f8f;--acc-fg:#fff;--soft:#dff1f6;--warn:#9a4d00;--warn-soft:#fdeed9;--ok:#1b7a43;--bad:#b3261e;--fd:system-ui,-apple-system,"Segoe UI",sans-serif;--fm:ui-monospace,Menlo,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1620;--card:#16212d;--ink:#e6edf4;--mute:#9fb0c3;--line:#2a3a4b;--acc:#5cc3df;--acc-fg:#0e1620;--soft:#14323d;--warn:#f0b36a;--warn-soft:#3a2a14;--ok:#6fd49a;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1620;--card:#16212d;--ink:#e6edf4;--mute:#9fb0c3;--line:#2a3a4b;--acc:#5cc3df;--acc-fg:#0e1620;--soft:#14323d;--warn:#f0b36a;--warn-soft:#3a2a14;--ok:#6fd49a;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--fd);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2,h3{margin:0;line-height:1.2;text-wrap:balance}
+a{color:var(--acc)}
+.wrap{max-width:760px;margin:0 auto;padding:18px 16px 90px;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px var(--fd);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:28px}
+.lede{margin:4px 0 0;color:var(--mute);font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat b{display:block;font:600 22px var(--fm);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--mute)}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.tabs{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--bg);padding:6px 0}
+.tabs button{font:600 15px var(--fd);padding:11px 6px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--acc);color:var(--acc-fg);border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card.now{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.card h2{font-size:20px}
+.tag{display:inline-block;font:600 13px var(--fm);background:var(--soft);color:var(--acc);border-radius:6px;padding:2px 8px;align-self:flex-start}
+.tag.cur{background:var(--acc);color:var(--acc-fg)}
+.alert{background:var(--warn-soft);border-left:4px solid var(--warn);border-radius:6px;padding:10px 12px;font-size:15px}
+.alert b{color:var(--warn)}
+.sub{font-size:13px;color:var(--mute);margin:0}
+.dates{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:15px}
+.dates dt{font:600 14px var(--fm);color:var(--acc)}.dates dd{margin:0}
+.week{display:grid;grid-template-columns:78px 1fr;gap:6px 12px;margin:0;font-size:15px}
+.week dt{font-weight:600}.week dd{margin:0}
+.card ul.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.chk{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:2px}
+.chk label{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-radius:8px;cursor:pointer;min-height:44px}
+.chk input{width:22px;height:22px;margin-top:1px;flex:none;accent-color:var(--acc)}
+.chk input:checked+span{color:var(--mute);text-decoration:line-through}
+.btn{font:600 16px var(--fd);background:var(--acc);color:var(--acc-fg);border:0;border-radius:10px;min-height:48px;padding:0 16px;cursor:pointer;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.bad{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+form.j{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.f input,.f select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;min-height:44px;width:100%}
+textarea{min-height:90px;font:13px var(--fm)}
+.full{grid-column:1 / -1}
+.ents{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ents li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+.ents .st{font:600 18px var(--fm);color:var(--acc);min-width:28px;text-align:center}
+.ents button{background:none;border:1px solid var(--line);color:var(--mute);border-radius:8px;min-height:36px;padding:0 10px;font-size:13px;cursor:pointer}
+.sumtab{width:100%;border-collapse:collapse;font-size:14px}
+.sumtab th,.sumtab td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+.sumtab td.n{font:600 14px var(--fm)}
+.status{font-size:14px}.status.ok{color:var(--ok)}.status.err{color:var(--bad)}
+code.k{font:600 15px var(--fm);word-break:break-all;background:var(--soft);padding:8px 10px;border-radius:8px;display:block}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+<div class="eyebrow">Air France Cadets · Ryanair</div>
+<h1>Programme Cadets</h1>
+<p class="lede">Du 11 décembre 2026 au premier week-end de septembre 2027.</p>
+</header>
+
+<section class="stats" aria-label="Avancement">
+<div class="stat"><b id="wk">–</b><span id="wkl">semaine du programme</span></div>
+<div class="stat"><b id="pct">0 %</b><span>cases cochées</span><div class="bar"><i id="pbar"></i></div></div>
+<div class="stat"><b id="cd">–</b><span>jours avant le PSY0 (4 sept. estimé)</span></div>
+</section>
+
+<div class="tabs" role="tablist" aria-label="Sections">
+<button role="tab" id="t-prog" aria-selected="true" data-tab="prog">Programme</button>
+<button role="tab" id="t-jour" aria-selected="false" data-tab="jour">Journal</button>
+<button role="tab" id="t-compte" aria-selected="false" data-tab="compte">Compte</button>
+</div>
+
+<div id="prog"></div>
+<div id="jour" hidden></div>
+<div id="compte" hidden></div>
+</main>
+
+<script>
+(function () {
+"use strict";
+var FB_CONFIG = { apiKey: "AIzaSyAhotRrKVnNX-2HDECwwgSey5KGA6Zt-7w", authDomain: "bastide-83490.firebaseapp.com", projectId: "bastide-83490", storageBucket: "bastide-83490.firebasestorage.app", messagingSenderId: "484222049869", appId: "1:484222049869:web:d05828eb09c74a3d6cc604" };
+var APP_URL = "../";
+var $ = function (id) { return document.getElementById(id); };
+var DAY = 864e5;
+var START = new Date(2026, 11, 11), PSY0 = new Date(2027, 8, 4);
+
+/* ---------- Contenu du programme ---------- */
+var PL = {
+  psy0: "https://www.pilotest.com/en/selections/preparez-la-preselection-pilotes-cadets-air-france",
+  psy1: "https://www.pilotest.com/en/selections/preparez-les-tests-psychotechniques-et-psychomoteurs-des-selections-pilotes-cadets-air-france",
+  cute: "https://www.pilotest.com/en/selections/CUT-E-pilot-aptitude-tests-preparation",
+  res: "https://www.pilotest.com/en/results",
+  af: "https://corporate.airfrance.com/fr/pilote-de-ligne",
+  rya: "https://careers.ryanair.com/cadets/",
+  c18: "https://www.pilotest.com/documents/test_culture_aeronautique_cadets_air_france_mars_2018.pdf",
+  c19: "https://www.pilotest.com/documents/test_culture_aeronautique_cadets_air_france_janvier_2019.pdf"
+};
+var PHASES = [
+ { id: "p0", to: new Date(2027, 0, 4), tag: "11 déc. au 3 janv.", name: "Phase 0 : découverte",
+   intro: "Objectif : tout essayer une fois, mesurer le point de départ, repérer les trois aptitudes les plus faibles. 45 minutes par jour, cinq jours sur sept (environ 4 h), sans pression.",
+   items: [
+    ["p0a", "Créer ton compte Pilotest et vérifier la formule d'abonnement avant de payer."],
+    ["p0b", "Faire une fois chaque test de la liste Psy0 cadets (une dizaine de tests en ligne)."],
+    ["p0c", "Faire une fois chaque test de la liste Psy1 cadets, dont le psychomoteur."],
+    ["p0d", "Essayer les tests CUT-E (Ryanair) : Reaction rate, Runway multi-tasks, Tube flight, Navigation."],
+    ["p0e", "Noter tous les stanines dans le journal, puis écrire tes trois points faibles."],
+    ["p0f", "Créer la job alerte Pilote Cadet dans ton espace candidat Air France."],
+    ["p0g", "Vérifier la date de validité de ton certificat médical classe 2 (déposé avant le 31 août dans la campagne 2026)."]
+   ] },
+ { id: "p1", to: new Date(2027, 2, 29), tag: "4 janv. au 28 mars", name: "Phase 1 : fondations",
+   intro: "Environ 6 h par semaine, douze semaines. Objectif : automatiser le calcul mental, le raisonnement et le spatial, sans chercher la vitesse maximale.",
+   week: [
+    ["Lundi", "1 h de calcul mental sans calculatrice : séance 1 de l'appli Calcul mental (15 min), puis Pilotest : Calcul mental 1 à 4, Grilles de calculs, Pair ou impair."],
+    ["Mardi", "1 h de spatial : Cubes 2D et 3D, Pièce 3D (rotations), Formes glissées II, Billes, Objets 3D, Patrons de cubes."],
+    ["Mercredi", "1 h d'attention et de mémoire : Memory 2 Back couleurs, Matrice changeante, Mémoire de travail I et II, Formes et couleurs."],
+    ["Jeudi", "1 h de raisonnement : Matrices de Raven, Suites numériques, Dominos, Airways, Boîtes à mots, puis séance 2 de l'appli Calcul mental (planches PSY0, 15 min)."],
+    ["Vendredi", "20 min de psychomoteur, puis 25 min d'anglais (texte aéronautique, questions de compréhension chronométrées)."],
+    ["Samedi", "1 h 15 de bilan : 8 à 10 tests variés enchaînés, puis stanines au journal."],
+    ["Dimanche", "Repos complet."]
+   ],
+   items: [
+    ["p1a", "Janvier : régularité tenue au moins 3 semaines sur 4."],
+    ["p1b", "Février : calcul mental au rythme sans erreur grossière."],
+    ["p1c", "Mars : un stanine de 6 ou plus sur au moins la moitié des catégories."],
+    ["p1d", "Les trois points faibles de la phase 0 ont progressé d'au moins un stanine."]
+   ] },
+ { id: "p2", to: new Date(2027, 5, 14), tag: "29 mars au 13 juin", name: "Phase 2 : vitesse et volume",
+   intro: "Environ 7 h par semaine, onze semaines. Objectif : tenir la qualité sous chronomètre, travailler les faiblesses en priorité (60 % du temps) et ajouter l'anglais, la culture aéronautique et Ryanair.",
+   week: [
+    ["Lundi", "1 h de calcul mental et de numérique, au chrono : séance 1 de l'appli Calcul mental (20 min), puis Pilotest."],
+    ["Mardi", "1 h de spatial, niveau le plus difficile (Formes glissées II à cinq plateaux)."],
+    ["Mercredi", "1 h 15 : 45 min d'attention et de mémoire, puis 30 min de culture aéronautique."],
+    ["Jeudi", "1 h 15 : 45 min sur ta pire catégorie, 15 min de psychomoteur, puis séance 2 de l'appli Calcul mental (planches PSY0, 20 min)."],
+    ["Vendredi", "1 h 15 : 45 min de tests CUT-E pour Ryanair, puis 30 min d'anglais."],
+    ["Samedi", "1 h 15 de bilan. Une fois par mois, une simulation PSY0 complète de 2 h 30 le remplace, de chez toi, sans pause."],
+    ["Dimanche", "Repos ou 20 min d'anglais oral (écouter, puis résumer à voix haute)."]
+   ],
+   items: [
+    ["p2a", "Culture aéronautique : lire les deux PDF Pilotest (mars 2018 et janvier 2019), puis faire le test Pilotest de culture aéronautique."],
+    ["p2b", "Anglais : trois séances par semaine, dont une orale, jusqu'à la fin de la phase."],
+    ["p2c", "Avril : première simulation PSY0 complète (2 h 30), stanines au journal."],
+    ["p2d", "Mai : deuxième simulation PSY0 complète, comparée à la première."],
+    ["p2e", "Mi-juin : stanine 7 ou plus sur la majorité des catégories PSY0."]
+   ] },
+ { id: "p3", to: new Date(2027, 7, 30), tag: "14 juin au 29 août", name: "Phase 3 : candidature et affûtage",
+   intro: "Environ 6 h par semaine : cinq séances de 50 minutes, plus un bilan de 1 h 30 le samedi. Les deux dernières semaines, le volume baisse de moitié.",
+   items: [
+    ["p3a", "Dès l'ouverture : webinaire de présentation (en 2026 avec la FFA et la FFVP), puis lecture complète des conditions."],
+    ["p3b", "Déposer le dossier : CV et lettre de motivation en français, relus deux fois avant l'envoi. Régler les 200 € de frais."],
+    ["p3c", "Vérifier les critères à l'ouverture : niveau d'études ou ATPL théorique, et aucune licence CPL(A) à la clôture."],
+    ["p3d", "Déposer le certificat médical classe 2 avant la date limite annoncée."],
+    ["p3e", "Juillet : deux simulations PSY0 complètes, avec la machine, la souris et la connexion du jour J."],
+    ["p3f", "Août : remettre à jour les chiffres de culture aéronautique (flotte Air France et Transavia, aéroports, actualité)."],
+    ["p3g", "Fin août : plus aucun nouveau test, uniquement ceux que tu connais déjà."]
+   ] },
+ { id: "p4", to: new Date(2027, 8, 6), tag: "30 août au 5 sept.", name: "Semaine du PSY0",
+   intro: "Reste léger, protège ton sommeil, prépare le matériel.",
+   items: [
+    ["p4a", "Lundi à jeudi : 20 min par jour, tests faciles, pour garder le rythme."],
+    ["p4b", "Matériel prêt : ordinateur chargé, souris filaire, connexion stable, casque pour l'anglais, pièce au calme."],
+    ["p4c", "Vendredi : repos total, repas habituel, coucher tôt."],
+    ["p4d", "Le jour J : choisir un créneau où tu es en forme dans la fenêtre de 36 h, sans attendre le dernier moment."]
+   ] },
+ { id: "p5", to: new Date(2100, 0, 1), tag: "Septembre et octobre", name: "Après le PSY0",
+   intro: "Si tu es admis, tu passes à la liste Psy1 cadets. Le PSY1 dure une journée entière, avec fin vers 17 h, et le psychomoteur se passe avec deux joysticks.",
+   items: [
+    ["p5a", "Repasser toute la liste Psy1 une fois, stanines au journal."],
+    ["p5b", "Chercher un moyen de t'entraîner avec deux manettes ou joysticks, en complément du test psychomoteur Pilotest."],
+    ["p5c", "Faire une simulation de journée complète : tests enchaînés sur 6 heures, avec une courte pause déjeuner."],
+    ["p5d", "Commencer à préparer le PSY2 : entretien, épreuve de groupe, inventaires de personnalité."]
+   ] }
+];
+var RYANAIR = [
+  ["rya", "Une semaine avant ta candidature Ryanair : une simulation de 1 h 45 d'un seul bloc (durée rapportée par des candidats, à confirmer)."],
+  ["ryb", "Vérifier sur careers.ryanair.com la voie adaptée à ta situation (cadet via école partenaire, ou entrée directe avec CPL, ATPL gelé et qualification de vol aux instruments multimoteur)."],
+  ["ryc", "Préparer la journée d'évaluation : simulateur B737-800 de 45 minutes en pilote en fonction et pilote qui surveille, test d'anglais, entretien."]
+];
+var TESTS = ["Calcul mental 1","Calcul mental 2","Calcul mental 3","Calcul mental 4","Grilles de calculs","Dominos","Pair ou impair","Cubes 2D et 3D","Pièce 3D (rotations)","Formes glissées II","Billes","Objets 3D","Patrons de cubes","Memory 2 Back couleurs","Matrice changeante","Mémoire de travail I","Mémoire de travail II","Formes et couleurs","Matrices de Raven","Suites numériques","Airways","Boîtes à mots","Psychomoteur psy0","Psychomoteur ENAC","Culture aéronautique psy0","Anglais présélection","Reaction rate","E with three dots","Spot the differences","Runway multi-tasks","Tube flight","Navigation","Relative bearing indicator","Numeracy","Inductive logical thinking","Find the missing shape"];
+var ALL_IDS = [];
+PHASES.forEach(function (p) { p.items.forEach(function (i) { ALL_IDS.push(i[0]); }); });
+RYANAIR.forEach(function (i) { ALL_IDS.push(i[0]); });
+
+/* ---------- État local et fusion ---------- */
+var KS = "cad.state", KA = "cad.acct", KT = "cad.tab";
+function lg(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+function sv(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function norm(s) { s = s || {}; return { c: s.c || {}, j: s.j || {}, x: s.x || {}, m: s.m || {}, k: s.k || null }; }
+function canon(x) { if (x === null || typeof x !== "object") return JSON.stringify(x); if (Array.isArray(x)) return "[" + x.map(canon).join(",") + "]"; return "{" + Object.keys(x).sort().map(function (k) { return JSON.stringify(k) + ":" + canon(x[k]); }).join(",") + "}"; }
+function merge(a, b) {
+  a = norm(a); b = norm(b);
+  var o = { c: {}, j: {}, x: {}, m: Object.assign({}, a.m, b.m), k: !a.k ? b.k : !b.k ? a.k : (a.k.at >= b.k.at ? a.k : b.k) };
+  Object.keys(Object.assign({}, a.c, b.c)).forEach(function (k) { var p = a.c[k], q = b.c[k]; o.c[k] = !p ? q : !q ? p : (p.at >= q.at ? p : q); });
+  Object.keys(Object.assign({}, a.x, b.x)).forEach(function (k) { o.x[k] = Math.max(a.x[k] || 0, b.x[k] || 0); });
+  Object.values(a.j).concat(Object.values(b.j)).forEach(function (e) { if (!(o.x[e.id] >= e.at)) o.j[e.id] = e; });
+  return o;
+}
+var st = norm(lg(KS, null));
+var acct = lg(KA, null);
+function save() { sv(KS, st); }
+function changed() { save(); renderAll(); schedulePush(); }
+
+/* ---------- Dates ---------- */
+function today() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+function curPhase() { var t = today(); for (var i = 0; i < PHASES.length; i++) if (t < PHASES[i].to) return PHASES[i]; return PHASES[PHASES.length - 1]; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function isoDay(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+function frDay(s) { var p = s.split("-"); return p[2] + "." + p[1] + "." + p[0]; }
+
+
+/* ---------- Résultats des séances de l'appli Calcul mental (lecture seule) ---------- */
+var CALC_PAGE = "https://lucas0904.github.io/MathiasPuceau/";
+var calcMsg = "", calcCls = "";
+function addCalc(list) {
+  var n = 0;
+  (list || []).forEach(function (x) {
+    if (!x || !x.cad || !x.date) return;
+    var id = "m" + x.date; if (st.m[id]) return;
+    st.m[id] = { id: id, d: x.date, c: x.cad, ok: x.correct | 0, n: x.total | 0, ms: Math.round(x.ms || 0), t: x.timer || 0, l: x.level == null ? null : x.level, f: !!(x.timer && x.ms >= x.timer * 1000 - 3000), at: Date.now() };
+    n++;
+  });
+  return n;
+}
+function calcCode() { return st.k && st.k.v ? st.k.v : null; }
+async function pullCalc(manual) {
+  var added = 0, code = calcCode(), src = "";
+  try { added += addCalc(JSON.parse(localStorage.getItem("cm.history") || "[]")); if (added) src = "cet appareil"; } catch (e) {}
+  if (!code) { try { var pr = JSON.parse(localStorage.getItem("cm.profile") || "null"); if (pr && pr.code) { code = pr.code; st.k = { v: code, at: Date.now() }; added++; } } catch (e) {} }
+  if (code) {
+    try {
+      var x = await fb(), snap = await x.F.getDoc(x.F.doc(x.db, "profils", code));
+      if (snap.exists()) { var dd = snap.data().d; if (typeof dd === "string") dd = JSON.parse(dd); var n2 = addCalc(dd && dd.history); added += n2; src = "ton compte Calcul mental"; calcMsg = "Calcul mental à jour à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "."; calcCls = "ok"; }
+      else { calcMsg = "Aucun compte Calcul mental trouvé avec ce code."; calcCls = "err"; }
+    } catch (e) { calcMsg = "Impossible de joindre ton compte Calcul mental pour l'instant."; calcCls = "err"; }
+  } else if (manual) { calcMsg = "Colle d'abord le code de ton compte Calcul mental (onglet Compte de cette appli)."; calcCls = "err"; }
+  else if (!added) { calcMsg = "Appli Calcul mental non liée : colle son code dans l'onglet Compte."; calcCls = ""; }
+  if (added) { save(); renderAll(); schedulePush(); } else { renderCompte(); }
+}
+function mondayMs() { var n = today(); n.setDate(n.getDate() - ((n.getDay() + 6) % 7)); return n.getTime(); }
+function calcList() { return Object.values(st.m).sort(function (a, b) { return b.d - a.d; }); }
+function rpm(s) { return s.ms > 0 ? s.ok / (s.ms / 60000) : 0; }
+function fr1(v) { return v.toFixed(1).replace(".", ","); }
+function fmtMin(ms) { var t = Math.round(ms / 1000); return Math.floor(t / 60) + " min" + (t % 60 ? " " + ("0" + (t % 60)).slice(-2) + " s" : ""); }
+function calcWeekHtml() {
+  var mon = mondayMs(), out = {};
+  calcList().filter(function (s) { return s.d >= mon && s.f; }).forEach(function (s) { if (!out[s.c] || s.d > out[s.c].d) out[s.c] = s; });
+  return '<p class="sub" style="margin:0"><b>Calcul mental cette semaine</b></p><ul class="plain">' + ["A", "B"].map(function (c) {
+    var s = out[c]; return "<li>Séance " + (c === "A" ? 1 : 2) + " : " + (s ? "✓ " + s.ok + " justes sur " + s.n + " en " + fmtMin(s.ms) : "à faire") + "</li>";
+  }).join("") + "</ul>";
+}
+function calcChart() {
+  var pts = calcList().filter(function (s) { return s.f && s.ms >= 60000; }).reverse();
+  if (pts.length < 2) return '<p class="sub">Pas encore assez de séances terminées pour tracer une courbe : il en faut au moins 2.</p>';
+  var W = 340, H = 140, L = 34, R = 10, T = 10, B = 24, x0 = pts[0].d, x1 = pts[pts.length - 1].d;
+  var ymax = Math.max.apply(null, pts.map(rpm)) * 1.15 || 1;
+  function X(d) { return L + (x1 === x0 ? 0.5 : (d - x0) / (x1 - x0)) * (W - L - R); }
+  function Y(v) { return H - B - (v / ymax) * (H - T - B); }
+  function fd(d) { var z = new Date(d); return ("0" + z.getDate()).slice(-2) + "." + ("0" + (z.getMonth() + 1)).slice(-2); }
+  var g = '<line x1="' + L + '" y1="' + Y(0) + '" x2="' + (W - R) + '" y2="' + Y(0) + '" stroke="var(--line)"/><line x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + Y(0) + '" stroke="var(--line)"/>' +
+    '<text x="' + (L - 4) + '" y="' + (T + 8) + '" text-anchor="end" font-size="10" fill="var(--mute)">' + Math.round(ymax) + '</text><text x="' + (L - 4) + '" y="' + Y(0) + '" text-anchor="end" font-size="10" fill="var(--mute)">0</text>' +
+    '<text x="' + L + '" y="' + (H - 6) + '" font-size="10" fill="var(--mute)">' + fd(x0) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" font-size="10" fill="var(--mute)">' + fd(x1) + '</text>';
+  [["A", "var(--acc)"], ["B", "var(--warn)"]].forEach(function (se) {
+    var q = pts.filter(function (s) { return s.c === se[0]; });
+    if (q.length > 1) g += '<polyline fill="none" stroke="' + se[1] + '" stroke-width="2" points="' + q.map(function (s) { return X(s.d).toFixed(1) + "," + Y(rpm(s)).toFixed(1); }).join(" ") + '"/>';
+    q.forEach(function (s) { g += '<circle cx="' + X(s.d).toFixed(1) + '" cy="' + Y(rpm(s)).toFixed(1) + '" r="3.5" fill="' + se[1] + '"/>'; });
+  });
+  return '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Bonnes réponses par minute, séance après séance">' + g + '</svg>' +
+    '<p class="sub"><span style="color:var(--acc)">●</span> Séance 1 (calcul) · <span style="color:var(--warn)">●</span> Séance 2 (planches PSY0) · axe vertical : bonnes réponses par minute.</p>';
+}
+function calcSection() {
+  var L = calcList(), full = L.filter(function (s) { return s.f; });
+  var h = '<section class="card"><h2>Calcul mental</h2><p class="sub">Les résultats des séances du Programme Cadets faites dans ton <a href="' + CALC_PAGE + '">appli Calcul mental</a>, relus automatiquement.</p>' + calcWeekHtml();
+  if (full.length) {
+    var last4 = full.slice(0, 4), avg = last4.reduce(function (a, s) { return a + rpm(s); }, 0) / last4.length, best = Math.max.apply(null, full.map(rpm));
+    h += '<p style="margin:0">' + full.length + " séance" + (full.length > 1 ? "s" : "") + " terminée" + (full.length > 1 ? "s" : "") + ". Rythme des 4 dernières : " + fr1(avg) + " bonnes réponses par minute. Meilleur : " + fr1(best) + ".</p>";
+  }
+  h += calcChart();
+  if (L.length) h += '<div style="overflow-x:auto"><table class="sumtab"><tr><th>Date</th><th>Séance</th><th>Justes</th><th>Durée</th><th>Par min</th></tr>' + L.slice(0, 12).map(function (s) {
+    return "<tr><td>" + frDay(isoDay(new Date(s.d))) + "</td><td>" + (s.c === "A" ? "1" : "2") + (s.f ? "" : " (arrêtée)") + '</td><td class="n">' + s.ok + " sur " + s.n + '</td><td class="n">' + fmtMin(s.ms) + '</td><td class="n">' + fr1(rpm(s)) + "</td></tr>";
+  }).join("") + "</table></div>";
+  h += '<button class="btn sec" id="calcPull" type="button">Mettre à jour maintenant</button><p class="status ' + calcCls + '">' + esc(calcMsg) + "</p></section>";
+  return h;
+}
+
+/* ---------- Rendu : programme ---------- */
+function checks(items) {
+  return '<ul class="chk">' + items.map(function (i) {
+    var on = st.c[i[0]] && st.c[i[0]].v;
+    return '<li><label><input type="checkbox" data-id="' + i[0] + '"' + (on ? " checked" : "") + '><span>' + esc(i[1]) + '</span></label></li>';
+  }).join("") + "</ul>";
+}
+function renderProg() {
+  var cur = curPhase(), h = "";
+  h += '<section class="card now" style="margin-bottom:14px"><span class="tag cur">En cours</span><h2>' + esc(cur.name) + '</h2><p class="sub">' + esc(cur.tag) + '</p><p style="margin:0">' + esc(cur.intro) + '</p>';
+  if (cur.week) h += '<dl class="week">' + cur.week.map(function (d) { return "<dt>" + d[0] + "</dt><dd>" + esc(d[1]) + "</dd>"; }).join("") + "</dl>";
+  h += calcWeekHtml() + '<a class="btn" href="' + CALC_PAGE + '">Ouvrir mes séances de calcul mental</a></section>';
+
+  h += '<section class="card" style="margin-bottom:14px"><h2>Repères et règles du jeu</h2><dl class="dates">' +
+    '<dt>Mi-juin</dt><dd>Ouverture de la campagne Cadets (2026 : 15 juin au 31 juillet). Dossier avec CV et lettre en français, 200 € de frais.</dd>' +
+    '<dt>Début sept.</dt><dd>PSY0 en ligne depuis chez toi, fenêtre de 36 h le premier week-end de septembre. Anglais renforcé inclus.</dd>' +
+    '<dt>Toussaint</dt><dd>PSY1 sur une journée à l\'ENAC, tests informatisés et psychomoteurs.</dd>' +
+    '<dt>Début d\'année</dt><dd>PSY2 à Roissy : personnalité, épreuve de groupe, entretien.</dd></dl>' +
+    '<p class="sub">Source : <a href="' + PL.af + '">page Pilote de ligne d\'Air France</a>, campagne 2026. Les dates 2027 sont une projection, à confirmer à l\'ouverture.</p>' +
+    '<div class="alert"><b>Ne grille pas tes tentatives.</b> Trois échecs en PSY0 ou deux en PSY1 éliminent définitivement de la filière Cadets. Ne passe l\'officiel que quand tes stanines sont stables.</div>' +
+    '<div class="alert"><b>Lire les stanines avec recul.</b> Ils sont calculés par rapport aux autres utilisateurs Pilotest. Les seuils officiels ne sont pas publiés et bougent chaque année. Objectif indicatif, qui n\'a rien d\'officiel : stanine 7 ou plus, de façon régulière.</div>' +
+    '<p class="sub">Pilotest : <a href="' + PL.psy0 + '">Psy0 cadets</a> · <a href="' + PL.psy1 + '">Psy1 cadets</a> · <a href="' + PL.cute + '">CUT-E (Ryanair)</a> · <a href="' + PL.res + '">Mes résultats</a></p></section>';
+
+  PHASES.forEach(function (p) {
+    h += '<section class="card' + (p === cur ? " now" : "") + '" style="margin-bottom:14px"><span class="tag">' + esc(p.tag) + '</span><h2>' + esc(p.name) + '</h2><p style="margin:0">' + esc(p.intro) + '</p>';
+    if (p.week && p !== cur) h += '<dl class="week">' + p.week.map(function (d) { return "<dt>" + d[0] + "</dt><dd>" + esc(d[1]) + "</dd>"; }).join("") + "</dl>";
+    if (p.id === "p2") h += '<p class="sub">Culture aéronautique : <a href="' + PL.c18 + '">PDF mars 2018</a> · <a href="' + PL.c19 + '">PDF janvier 2019</a></p>';
+    h += checks(p.items) + "</section>";
+  });
+
+  h += '<section class="card"><h2>Ryanair : le volet CUT-E</h2><p style="margin:0">Les tests CUT-E de Pilotest recoupent l\'entraînement Air France. Un créneau de 45 minutes par semaine à partir de la phase 2 suffit tant que tu ne candidates pas.</p><ul class="plain">' +
+    "<li>Attention : E with three dots, Reaction rate, Spot the differences.</li><li>Spatial : Moving dots, Navigation, Relative bearing indicator.</li><li>Dextérité : Runway multi-tasks, Tube flight, Flower pot, Triangle.</li><li>Numérique et logique : Numeracy, Mathematics, Inductive logical thinking, Find the missing shape.</li></ul>" +
+    checks(RYANAIR) + '<p class="sub"><a href="' + PL.cute + '">Tests CUT-E sur Pilotest</a> · <a href="' + PL.rya + '">careers.ryanair.com</a></p></section>';
+  $("prog").innerHTML = h;
+}
+
+/* ---------- Rendu : journal ---------- */
+function renderJour() {
+  var list = Object.values(st.j).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : b.at - a.at; });
+  var h = '<section class="card"><h2>Journal de stanines</h2><p class="sub">Note le stanine affiché par Pilotest après chaque test. Le journal suit ton compte d\'un appareil à l\'autre.</p>' +
+    '<form class="j" id="jf"><label class="f">Date<input type="date" id="jd" required value="' + isoDay(new Date()) + '"></label>' +
+    '<label class="f">Stanine (1 à 9)<select id="js">' + [1,2,3,4,5,6,7,8,9].map(function (n) { return "<option" + (n === 6 ? " selected" : "") + ">" + n + "</option>"; }).join("") + '</select></label>' +
+    '<label class="f full">Test<input type="text" id="jt" list="tests" placeholder="Ex. Cubes 2D et 3D" required autocomplete="off"></label>' +
+    '<datalist id="tests">' + TESTS.map(function (t) { return '<option value="' + esc(t) + '">'; }).join("") + '</datalist>' +
+    '<button class="btn full" type="submit">Ajouter au journal</button></form></section>';
+  if (list.length) {
+    var by = {};
+    list.slice().reverse().forEach(function (e) { var b = by[e.t] || (by[e.t] = { t: e.t, n: 0, sum: 0, best: 0, last: 0 }); b.n++; b.sum += e.s; b.best = Math.max(b.best, e.s); b.last = e.s; });
+    var rows = Object.values(by).sort(function (a, b) { return a.last - b.last; });
+    h += '<section class="card"><h2>Par test</h2><div style="overflow-x:auto"><table class="sumtab"><tr><th>Test</th><th>Dernier</th><th>Meilleur</th><th>Moyenne</th></tr>' +
+      rows.map(function (r) { return "<tr><td>" + esc(r.t) + '</td><td class="n">' + r.last + '</td><td class="n">' + r.best + '</td><td class="n">' + (r.sum / r.n).toFixed(1).replace(".", ",") + "</td></tr>"; }).join("") + "</table></div><p class=\"sub\">Trié du plus faible au plus fort, d'après le dernier stanine : commence par le haut de la liste.</p></section>";
+  }
+  h += calcSection();
+  h += '<section class="card"><h2>Historique</h2>' + (list.length ? '<ul class="ents">' + list.slice(0, 60).map(function (e) {
+    return '<li><span class="st">' + e.s + '</span><span>' + esc(e.t) + '<br><span class="sub">' + frDay(e.d) + '</span></span><button type="button" data-del="' + e.id + '">Supprimer</button></li>';
+  }).join("") + "</ul>" : '<p class="sub">Aucune entrée pour l\'instant. Ajoute tes premiers stanines de la phase 0.</p>') + "</section>";
+  $("jour").innerHTML = h;
+}
+
+/* ---------- Rendu : compte et administration ---------- */
+var syncMsg = "", syncCls = "";
+function profileUrl(c) { return location.href.split(/[?#]/)[0] + "?p=" + c; }
+function renderCompte() {
+  var h = '<section class="card"><h2>Compte</h2>';
+  if (acct) {
+    h += '<p style="margin:0">Compte actif : tes cases cochées et ton journal se synchronisent sur tous les appareils connectés.</p><code class="k" id="codeBox">' + acct.code + '</code>' +
+      '<p class="sub">Ce code donne accès à tout le compte. Ne le partage avec personne.</p>' +
+      '<button class="btn" id="copyLink" type="button">Copier le lien de connexion</button>' +
+      '<button class="btn sec" id="copyCode" type="button">Copier le code</button>' +
+      '<button class="btn sec" id="syncNow" type="button">Synchroniser maintenant</button>' +
+      '<button class="btn bad" id="logout" type="button">Me déconnecter</button>';
+  } else {
+    h += '<p style="margin:0">Sans compte, tes données restent sur cet appareil. Crée un compte pour les retrouver sur ton iPad, ton téléphone et ton PC.</p>' +
+      '<button class="btn" id="mk" type="button">Créer mon compte</button>' +
+      '<label class="f">Connecter un autre appareil : colle le code ou le lien<input type="text" id="cin" placeholder="Code de 24 caractères ou lien" autocomplete="off"></label>' +
+      '<button class="btn sec" id="cj" type="button">Me connecter</button>';
+  }
+  h += '<p class="status ' + syncCls + '" id="sm" aria-live="polite">' + esc(syncMsg) + "</p></section>";
+  h += '<section class="card"><h2>Administration</h2><p class="sub">Sauvegarde et remise à zéro, réservées à toi.</p>' +
+    '<button class="btn sec" id="exp" type="button">Afficher mes données (sauvegarde)</button>' +
+    '<textarea id="data" hidden spellcheck="false"></textarea><button class="btn sec" id="imp" type="button" hidden>Restaurer depuis ce texte</button>' +
+    '<button class="btn bad" id="rc" type="button">Décocher toutes les cases</button>' +
+    '<button class="btn bad" id="rj" type="button">Vider le journal</button></section>';
+  var cc = calcCode();
+  h += '<section class="card"><h2>Appli Calcul mental</h2>' + (cc
+    ? '<p style="margin:0">Liée. Les séances du programme faites dans l\'appli Calcul mental apparaissent ici (onglet Journal).</p><code class="k">' + cc.slice(0, 4) + "…" + cc.slice(-4) + '</code><button class="btn sec" id="calcPull2" type="button">Mettre à jour maintenant</button><button class="btn bad" id="calcUnlink" type="button">Délier</button>'
+    : '<p style="margin:0">Pour voir ici tes séances de calcul mental, colle le code de ton compte Calcul mental (onglet Compte de cette appli, puis « Copier le code »). Une seule fois : le lien suit ton compte Programme Cadets.</p><label class="f">Code du compte Calcul mental<input type="text" id="ccin" placeholder="Code de 24 caractères" autocomplete="off"></label><button class="btn" id="calcLink" type="button">Lier mon compte Calcul mental</button>') +
+    '<p class="status ' + calcCls + '">' + esc(calcMsg) + "</p></section>";
+  $("compte").innerHTML = h;
+}
+function setMsg(m, c) { syncMsg = m; syncCls = c || ""; var e = $("sm"); if (e) { e.textContent = m; e.className = "status " + (c || ""); } }
+
+/* ---------- Stats ---------- */
+function renderStats() {
+  var n = ALL_IDS.filter(function (i) { return st.c[i] && st.c[i].v; }).length, p = Math.round(100 * n / ALL_IDS.length);
+  $("pct").textContent = p + " %"; $("pbar").style.width = p + "%";
+  var t = today(), w = Math.floor((t - START) / (7 * DAY)) + 1;
+  if (t < START) { $("wk").textContent = "0"; $("wkl").textContent = "démarrage le 11 déc."; }
+  else if (w > 38) { $("wk").textContent = "38+"; $("wkl").textContent = "programme terminé"; }
+  else { $("wk").textContent = String(w); $("wkl").textContent = "semaine sur 38"; }
+  var left = Math.round((PSY0 - t) / DAY); $("cd").textContent = left > 0 ? String(left) : "0";
+}
+function renderAll() { renderStats(); renderProg(); renderJour(); renderCompte(); }
+
+/* ---------- Onglets ---------- */
+var tab = lg(KT, "prog");
+function showTab(t) {
+  tab = t; sv(KT, t);
+  ["prog", "jour", "compte"].forEach(function (k) { $(k).hidden = k !== t; $("t-" + k).setAttribute("aria-selected", String(k === t)); });
+}
+document.querySelector(".tabs").addEventListener("click", function (e) { var b = e.target.closest("button[data-tab]"); if (b) { showTab(b.dataset.tab); window.scrollTo(0, 0); } });
+
+/* ---------- Actions ---------- */
+document.addEventListener("change", function (e) {
+  var i = e.target.closest && e.target.closest("input[data-id]"); if (!i) return;
+  st.c[i.dataset.id] = { v: i.checked, at: Date.now() }; save(); renderStats(); schedulePush();
+});
+document.addEventListener("submit", function (e) {
+  if (e.target.id !== "jf") return; e.preventDefault();
+  var t = $("jt").value.trim(); if (!t) return;
+  var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  st.j[id] = { id: id, d: $("jd").value, s: parseInt($("js").value, 10), t: t, at: Date.now() };
+  changed();
+});
+document.addEventListener("click", function (e) {
+  var el = e.target.closest("button"); if (!el) return;
+  if (el.dataset.del) { var id = el.dataset.del; delete st.j[id]; st.x[id] = Date.now(); changed(); return; }
+  switch (el.id) {
+    case "mk": acct = { code: "c" + rand(23) }; sv(KA, acct); renderCompte(); connect(); push(); break;
+    case "cj": var c = codeFrom($("cin").value); if (!c) { setMsg("Code non reconnu : il fait 24 caractères, lettres minuscules et chiffres.", "err"); break; } acct = { code: c }; sv(KA, acct); renderCompte(); connect(); push(); break;
+    case "copyLink": copy(profileUrl(acct.code)); break;
+    case "copyCode": copy(acct.code); break;
+    case "syncNow": push(); break;
+    case "logout": if (confirm("Te déconnecter ? Les données restent sur cet appareil.")) { acct = null; sv(KA, null); if (unsub) { unsub(); unsub = null; } setMsg("", ""); renderCompte(); } break;
+    case "calcPull": case "calcPull2": pullCalc(true); break;
+    case "calcLink": var cc2 = codeFrom($("ccin").value); if (!cc2) { calcMsg = "Code non reconnu : il fait 24 caractères, lettres minuscules et chiffres."; calcCls = "err"; renderCompte(); break; } st.k = { v: cc2, at: Date.now() }; save(); schedulePush(); pullCalc(true); break;
+    case "calcUnlink": if (confirm("Délier l'appli Calcul mental ? Les séances déjà relues restent affichées.")) { st.k = { v: null, at: Date.now() }; save(); schedulePush(); calcMsg = ""; renderCompte(); } break;
+    case "exp": var ta = $("data"); ta.hidden = false; $("imp").hidden = false; ta.value = JSON.stringify(st); ta.select(); break;
+    case "imp": try { var o = JSON.parse($("data").value); st = merge(st, o); changed(); setMsg("Données restaurées.", "ok"); } catch (er) { setMsg("Texte illisible : colle le texte complet de la sauvegarde.", "err"); } break;
+    case "rc": if (confirm("Décocher toutes les cases ?")) { var n = Date.now(); ALL_IDS.forEach(function (i) { st.c[i] = { v: false, at: n }; }); changed(); } break;
+    case "rj": if (confirm("Vider tout le journal ?")) { var n2 = Date.now(); Object.keys(st.j).forEach(function (i) { st.x[i] = n2; }); st.j = {}; changed(); } break;
+  }
+});
+function rand(n) { var a = new Uint8Array(n), s = ""; (crypto || window.crypto).getRandomValues(a); for (var i = 0; i < n; i++) s += "abcdefghijklmnopqrstuvwxyz0123456789"[a[i] % 36]; return s; }
+function codeFrom(t) { t = String(t || "").toLowerCase(); var m = t.match(/[?&#]p=([a-z0-9]{24})(?![a-z0-9])/) || t.match(/(?:^|[^a-z0-9])([a-z0-9]{24})(?![a-z0-9])/); return m ? m[1] : null; }
+function copy(t) { try { navigator.clipboard.writeText(t).then(function () { setMsg("Copié.", "ok"); }, function () { setMsg("Copie refusée : sélectionne le texte à la main.", "err"); }); } catch (e) { setMsg("Copie impossible ici.", "err"); } }
+
+/* ---------- Synchronisation (Firebase, même base que l'appli Calcul mental) ---------- */
+var fbp = null, unsub = null, timer = null;
+function fb() {
+  if (!fbp) fbp = (async function () {
+    var A = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+    var F = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+    var app = A.initializeApp(FB_CONFIG, "cadets");
+    return { db: F.getFirestore(app), F: F };
+  })();
+  return fbp;
+}
+function apply(m) { if (canon(m) !== canon(st)) { st = m; save(); renderAll(); } }
+function schedulePush() { if (!acct) return; clearTimeout(timer); timer = setTimeout(push, 900); }
+async function push() {
+  if (!acct) return;
+  try {
+    var x = await fb(), ref = x.F.doc(x.db, "profils", acct.code), snap = await x.F.getDoc(ref), r = null;
+    if (snap.exists()) { try { r = JSON.parse(snap.data().d); } catch (e) {} }
+    var m = r ? merge(st, r) : st; apply(m);
+    if (!r || canon(m) !== canon(norm(r))) await x.F.setDoc(ref, { d: JSON.stringify(m), at: Date.now() });
+    setMsg("Synchronisé à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ".", "ok");
+  } catch (e) {
+    setMsg(e && e.code === "permission-denied" ? "Règles Firebase à publier : demande-moi de te guider." : "Pas de connexion : la synchronisation reprendra plus tard.", "err");
+  }
+}
+async function connect() {
+  if (!acct) return;
+  try {
+    var x = await fb(); if (unsub) unsub();
+    unsub = x.F.onSnapshot(x.F.doc(x.db, "profils", acct.code), function (snap) {
+      if (!snap.exists()) return; try { apply(merge(st, JSON.parse(snap.data().d))); } catch (e) {}
+    }, function () {});
+  } catch (e) {}
+}
+
+/* ---------- Démarrage ---------- */
+(function () {
+  var m = location.search.match(/[?&]p=([a-z0-9]{24})(?![a-z0-9])/);
+  if (m && !acct) { acct = { code: m[1] }; sv(KA, acct); try { history.replaceState(null, "", location.pathname); } catch (e) {} }
+})();
+renderAll(); showTab(tab);
+if (acct) { connect(); push(); }
+pullCalc(false);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) { renderStats(); if (acct) push(); pullCalc(false); } });
+if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }
+})();
+</script>
+</body>
+</html>
