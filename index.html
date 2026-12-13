@@ -90,6 +90,9 @@ h1 { font-family: var(--font-display); font-weight: 400; font-size: 44px; line-h
 .bankmeta { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .upd { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 60; border: 0; border-radius: 12px; background: var(--fg); color: var(--bg); padding: 12px 14px; font-size: 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
 body.gated #home, body.gated #game, body.gated #results { display: none !important; }
+body.portal #home, body.portal #game, body.portal #results { display: none !important; }
+.portal-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 14px 0; }
+.portal-or::before, .portal-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .gate-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
 .gate-card h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
 .steps { list-style: none; counter-reset: st; margin: 0; padding: 0; display: grid; gap: 14px; }
@@ -242,6 +245,14 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
   <p class="lede">Calcul mental s'utilise comme une vraie appli : plein écran, hors ligne, avec tes stats et ta série. Pour cela, il faut d'abord l'ajouter à ton écran d'accueil.</p>
   <div id="gateBody"></div>
   <p class="gate-status" id="gateStatus"></p>
+</main>
+
+<!-- CONNEXION : e-mail et mot de passe, ou Google -->
+<main id="portal" class="screen" hidden>
+  <p class="eyebrow">Bienvenue</p>
+  <h1>Connexion</h1>
+  <p class="lede">Connecte-toi pour retrouver tes stats, ta série, ta banque de questions et ton duel sur tous tes appareils.</p>
+  <div id="portalBody"></div>
 </main>
 
 <!-- ACCUEIL -->
@@ -1489,9 +1500,11 @@ async function loadFb() {
   if (fb) return fb;
   const A = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
   const F = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+  const AU = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
   const app = A.initializeApp(FB_CONFIG, "calcul");
+  const auth = AU.getAuth(app);                                  // avant la base : ses requêtes portent alors l'identité de l'utilisateur
   const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
-  return (fb = { db, fs: F });
+  return (fb = { app, db, fs: F, auth, AU });
 }
 async function duelConnect() {
   if (!duel) return;
@@ -1743,7 +1756,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("online", () => cadRefresh(true));
 
 function startGame(kind) {
-  if (document.body.classList.contains("gated")) return;
+  if (document.body.classList.contains("gated") || document.body.classList.contains("portal")) return;
   const cad = kind && typeof kind === "object" ? kind : null;
   if (cad) kind = cad.psy0 ? "psy0" : "cad";
   const daily = kind === true, psy0 = kind === "psy0", bank = kind === "bank", cadK = kind === "cad";
@@ -2067,6 +2080,7 @@ function applyGate() {
   document.body.classList.toggle("gated", !installed);
   $("gate").hidden = installed;
   if (!installed) renderGate();
+  applyPortal();
   return installed;
 }
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; if (!isInstalled()) renderGate(); });
@@ -2149,9 +2163,11 @@ function applyMerged(M) {
   return changed;
 }
 function rerenderAll() { try { renderHome(); renderDuel(); if (mainTab === "stats") renderStats(); } catch (e) {} }
+// compte avec connexion : users/<uid> (protégé par les règles) ; ancien compte par code : profils/<code>
+const profDoc = (fs, db) => (profile.uid ? fs.doc(db, "users", profile.uid) : fs.doc(db, "profils", profile.code));
 async function pushProfile(M) {
   let d = JSON.stringify(M); while (d.length > 900000 && M.flags.length > 10) { M.flags = M.flags.slice(0, M.flags.length - 20); d = JSON.stringify(M); }
-  try { const { db, fs } = await loadFb(); await fs.setDoc(fs.doc(db, "profils", profile.code), { d, at: Date.now() }); acct.err = ""; acct.at = Date.now(); }
+  try { const { db, fs } = await loadFb(); await fs.setDoc(profDoc(fs, db), { d, at: Date.now() }); acct.err = ""; acct.at = Date.now(); }
   catch (e) { acct.err = e && e.code === "permission-denied" ? "rules" : "net"; }
   renderAccount();
 }
@@ -2166,7 +2182,7 @@ async function profileConnect() {
   if (!profile) return;
   try {
     const { db, fs } = await loadFb(); if (profUnsub) profUnsub();
-    profUnsub = fs.onSnapshot(fs.doc(db, "profils", profile.code),
+    profUnsub = fs.onSnapshot(profDoc(fs, db),
       (snap) => { try { syncWith(snap.exists() ? JSON.parse(snap.data().d) : null); } catch (e) { acct.err = "net"; renderAccount(); } },
       (err) => { acct.err = err && err.code === "permission-denied" ? "rules" : "net"; renderAccount(); });
   } catch (e) { acct.err = "net"; renderAccount(); }
@@ -2194,7 +2210,7 @@ function leaveProfile() { if (profUnsub) profUnsub(); profUnsub = null; profile 
 // avant de lancer le défi du jour : on vérifie qu'il n'a pas déjà été joué sur un autre appareil du compte
 async function syncOnce(ms) {
   if (!profile || !navigator.onLine) return;
-  try { const r = await Promise.race([loadFb().then(async ({ db, fs }) => fs.getDoc(fs.doc(db, "profils", profile.code))), new Promise((_, no) => setTimeout(() => no(new Error("t")), ms))]); if (r && r.exists()) syncWith(JSON.parse(r.data().d)); } catch (e) {}
+  try { const r = await Promise.race([loadFb().then(async ({ db, fs }) => fs.getDoc(profDoc(fs, db))), new Promise((_, no) => setTimeout(() => no(new Error("t")), ms))]); if (r && r.exists()) syncWith(JSON.parse(r.data().d)); } catch (e) {}
 }
 function renderAccount() {
   const box = $("accountCard"); if (!box) return;
@@ -2204,12 +2220,17 @@ function renderAccount() {
   const E = { rules: "La base de données n'accepte pas encore les comptes (règles Firebase à publier).", net: "Pas de connexion pour le moment. Réessaie dans un instant.", unknown: "Aucun compte ne correspond à ce code. Vérifie qu'il est complet.", badcode: "Je ne trouve pas de code de compte dans ce texte. Colle le lien ou le code complet." };
   const err = acct.err && E[acct.err] ? `<p class="warn">${E[acct.err]}</p>` : "";
   if (pend) { box.innerHTML = `<h2>Connexion à ton compte</h2><p class="level-desc" style="margin:0 0 10px;color:var(--fg)">Un lien de connexion a été reçu. Touche le bouton pour retrouver ton compte sur cet appareil : stats, série, banque de questions et duel.</p><button class="btn" data-a="joinpending" type="button"${acct.busy ? " disabled" : ""}>${acct.busy ? "Connexion…" : "Me connecter à ce compte"}</button><button class="link-btn" data-a="dismissprof" type="button" style="margin-top:6px">Ce n'est pas pour moi</button>${err}`; return; }
-  if (profile) {
-    const c = profile.code, st = acct.err ? "" : acct.at ? `Synchronisé à ${new Date(acct.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.` : "Synchronisation…";
-    box.innerHTML = `<h2>Mon compte <span class="badge">connecté</span></h2><p class="level-desc" style="margin:0 0 10px">Tes stats, ta série, tes records, ta banque de questions et ton duel suivent ton compte sur tous tes appareils. ${st}</p>${err}<p class="gate-note" style="margin:0 0 10px">Code de connexion : <b>${c.slice(0, 4)}…${c.slice(-4)}</b>. Il donne accès à ton compte : ne le partage avec personne.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" data-a="copycode" type="button">Copier le code</button><button class="chip" data-a="sharelink" type="button">Envoyer le lien de connexion</button></div><button class="link-btn danger" data-a="leaveacct" type="button" style="margin-top:8px">Me déconnecter de cet appareil</button>`;
+  if (profile && profile.uid) {
+    const st = acct.err ? "" : acct.at ? `Synchronisé à ${new Date(acct.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.` : "Synchronisation…";
+    box.innerHTML = `<h2>Mon compte <span class="badge">connecté</span></h2><p class="level-desc" style="margin:0 0 6px;color:var(--fg)"><b>${esc(profile.email || "Compte Google")}</b></p><p class="level-desc" style="margin:0 0 10px">Tes stats, ta série, tes records, ta banque de questions et ton duel suivent ton compte sur tous tes appareils. ${st}</p>${err}<button class="link-btn danger" data-a="logout" type="button">Me déconnecter</button>`;
     return;
   }
-  box.innerHTML = `<h2>Mon compte</h2><p class="level-desc" style="margin:0 0 10px">Retrouve tes stats, ta série, ta banque de questions et ton duel sur tous tes appareils (téléphone, iPad…). Sans compte, tout reste sur cet appareil.</p><button class="btn" data-a="createacct" type="button"${acct.busy ? " disabled" : ""}>Créer mon compte</button><p class="sub">Déjà un compte sur un autre appareil ?</p><input class="field-inline" id="acctCode" placeholder="Colle ici le lien ou le code de connexion" value="${esc(acctDraft)}" autocomplete="off" autocapitalize="off" spellcheck="false"><div style="display:flex;gap:8px"><button class="btn secondary" data-a="pasteacct" type="button" style="min-height:46px;font-size:15px">Coller</button><button class="btn secondary" data-a="joinacct" type="button" style="min-height:46px;font-size:15px"${acct.busy ? " disabled" : ""}>${acct.busy ? "Connexion…" : "Me connecter"}</button></div>${err}`;
+  if (profile) {
+    const c = profile.code, st = acct.err ? "" : acct.at ? `Synchronisé à ${new Date(acct.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.` : "Synchronisation…";
+    box.innerHTML = `<h2>Mon compte <span class="badge">connecté</span></h2><p class="level-desc" style="margin:0 0 10px">Tes stats, ta série, tes records, ta banque de questions et ton duel suivent ton compte sur tous tes appareils. ${st}</p>${err}<p class="gate-note" style="margin:0 0 10px">Code de connexion : <b>${c.slice(0, 4)}…${c.slice(-4)}</b>. Il donne accès à ton compte : ne le partage avec personne.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" data-a="copycode" type="button">Copier le code</button><button class="chip" data-a="sharelink" type="button">Envoyer le lien de connexion</button></div><button class="chip" data-a="upgradeacct" type="button" style="margin-top:8px">Passer à une connexion e-mail ou Google</button><br><button class="link-btn danger" data-a="leaveacct" type="button" style="margin-top:8px">Me déconnecter de cet appareil</button>`;
+    return;
+  }
+  box.innerHTML = `<h2>Mon compte</h2><p class="level-desc" style="margin:0 0 10px">Connecte-toi pour retrouver tes stats, ta série, ta banque de questions et ton duel sur tous tes appareils (téléphone, iPad…). Sans compte, tout reste sur cet appareil.</p><button class="btn" data-a="openportal" type="button">Se connecter ou créer un compte</button><details class="tbl" style="margin-top:14px"${acct.err || acctDraft ? " open" : ""}><summary>Utiliser un code de connexion (ancien système)</summary><button class="btn" data-a="createacct" type="button"${acct.busy ? " disabled" : ""}>Créer mon compte</button><p class="sub">Déjà un compte sur un autre appareil ?</p><input class="field-inline" id="acctCode" placeholder="Colle ici le lien ou le code de connexion" value="${esc(acctDraft)}" autocomplete="off" autocapitalize="off" spellcheck="false"><div style="display:flex;gap:8px"><button class="btn secondary" data-a="pasteacct" type="button" style="min-height:46px;font-size:15px">Coller</button><button class="btn secondary" data-a="joinacct" type="button" style="min-height:46px;font-size:15px"${acct.busy ? " disabled" : ""}>${acct.busy ? "Connexion…" : "Me connecter"}</button></div>${err}</details>`;
 }
 async function joinFromText(t) { const c = profileFromText(t); if (!c) { acct.err = "badcode"; return renderAccount(); } await joinProfile(c); }
 $("accountCard").addEventListener("input", (e) => { if (e.target.id === "acctCode") acctDraft = e.target.value; });
@@ -2222,9 +2243,113 @@ $("accountCard").addEventListener("click", async (e) => {
   else if (a === "joinacct") joinFromText(($("acctCode") || {}).value);
   else if (a === "copycode") copyText(profile.code, b, "Code copié !");
   else if (a === "sharelink") shareResult(profileText(profile.code), b);
+  else if (a === "openportal" || a === "upgradeacct") { portalForce = true; authMode = "login"; applyPortal(); }
+  else if (a === "logout") signOutFlow();
   else if (a === "leaveacct") { if (confirm("Te déconnecter de ton compte sur cet appareil ? Tes données restent ici, mais ne seront plus synchronisées.")) leaveProfile(); }
 });
 if (profile) profileConnect();
+
+/* ---------- Connexion (Firebase Authentication) : e-mail et mot de passe, ou Google ---------- */
+const LOGIN_REQUIRED = false;          // true : plus de « Continuer sans compte », la connexion devient obligatoire
+let authMode = "login", portalForce = false, authBusy = false, pDraft = "", authListening = false;
+const AUTH_ERR = {
+  "auth/invalid-credential": "E-mail ou mot de passe incorrect.", "auth/wrong-password": "E-mail ou mot de passe incorrect.", "auth/user-not-found": "E-mail ou mot de passe incorrect.",
+  "auth/invalid-email": "Cette adresse e-mail n'est pas valide.", "auth/missing-password": "Entre ton mot de passe.", "auth/email-already-in-use": "Un compte existe déjà avec cet e-mail : touche « Se connecter ».",
+  "auth/weak-password": "Mot de passe trop court : 6 caractères minimum.", "auth/too-many-requests": "Trop d'essais. Attends quelques minutes ou change ton mot de passe.",
+  "auth/network-request-failed": "Pas de connexion. Réessaie dans un instant.", "auth/user-disabled": "Ce compte est désactivé.",
+  "auth/operation-not-allowed": "Ce mode de connexion n'est pas encore activé dans Firebase.", "auth/unauthorized-domain": "Ce site n'est pas encore autorisé dans Firebase (domaine à ajouter).",
+  "auth/popup-blocked": "La fenêtre Google a été bloquée par le navigateur. Autorise-la, ou connecte-toi avec ton e-mail.", "auth/popup-closed-by-user": "Connexion Google annulée.", "auth/cancelled-popup-request": "",
+  "auth/operation-not-supported-in-this-environment": "La connexion Google ne marche pas dans l'appli installée sur cet appareil. Utilise ton e-mail.", "auth/web-storage-unsupported": "Ce navigateur bloque le stockage nécessaire à la connexion."
+};
+const authErrText = (e) => { const m = e && AUTH_ERR[e.code]; return m === undefined ? "Connexion impossible pour le moment. Réessaie dans un instant." : m; };
+const portalNeeded = () => portalForce || (!profile && (LOGIN_REQUIRED || !store.get("guest", false)));
+function applyPortal() {
+  const need = portalNeeded() && !document.body.classList.contains("gated"), was = document.body.classList.contains("portal");
+  document.body.classList.toggle("portal", need); $("portal").hidden = !need;
+  if (need && !was) { renderPortal(); window.scrollTo(0, 0); }
+  if (was && !need) { try { renderHome(); renderAccount(); } catch (e) {} window.scrollTo(0, 0); }
+}
+function renderPortal() {
+  const signup = authMode === "signup";
+  $("portalBody").innerHTML = `<div class="seg"><button type="button" data-pm="login" aria-pressed="${!signup}">Se connecter</button><button type="button" data-pm="signup" aria-pressed="${signup}">Créer un compte</button></div>
+    <form id="pForm" novalidate style="display:grid;gap:10px;margin-top:14px">
+      <input class="field-inline" id="pEmail" name="email" type="email" inputmode="email" autocomplete="username" placeholder="Adresse e-mail" autocapitalize="off" spellcheck="false" value="${esc(pDraft)}" style="margin:0">
+      <input class="field-inline" id="pPass" name="password" type="password" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="Mot de passe${signup ? " (6 caractères minimum)" : ""}" style="margin:0">
+      <button class="btn" id="pSubmit" type="submit">${signup ? "Créer mon compte" : "Me connecter"}</button>
+    </form>
+    ${signup ? "" : '<button class="link-btn" type="button" data-pa="reset" style="margin-top:6px">Mot de passe oublié ?</button>'}
+    <p id="pMsg" class="warn" hidden></p>
+    <div class="portal-or">ou</div>
+    <button class="btn secondary" type="button" data-pa="google">Continuer avec Google</button>
+    ${portalForce ? '<button class="link-btn" type="button" data-pa="back" style="margin-top:12px">Retour</button>' : LOGIN_REQUIRED ? "" : '<button class="link-btn" type="button" data-pa="guest" style="margin-top:12px">Continuer sans compte</button><p class="level-desc" style="margin:4px 0 0">Tes données restent sur cet appareil. Tu pourras te connecter plus tard depuis « Mon compte ».</p>'}`;
+}
+function portalMsg(t, cls) { const m = $("pMsg"); if (!m) return; m.textContent = t || ""; m.className = cls || "warn"; m.hidden = !t; }
+function portalBusy(b) { authBusy = b; document.querySelectorAll("#portal button").forEach((x) => { x.disabled = b; }); const s = $("pSubmit"); if (s) s.textContent = b ? "Connexion…" : authMode === "signup" ? "Créer mon compte" : "Me connecter"; }
+async function authApi() { await authInit(); const { auth, AU } = await loadFb(); return { auth, AU }; }
+async function portalSubmit() {
+  const email = ($("pEmail").value || "").trim(), pass = $("pPass").value || "";
+  if (!email) return portalMsg("Entre ton adresse e-mail."); if (!pass) return portalMsg("Entre ton mot de passe.");
+  portalMsg(""); portalBusy(true);
+  try { const { auth, AU } = await authApi(); await (authMode === "signup" ? AU.createUserWithEmailAndPassword(auth, email, pass) : AU.signInWithEmailAndPassword(auth, email, pass)); }
+  catch (e) { portalMsg(authErrText(e)); }
+  portalBusy(false);
+}
+async function portalGoogle() { portalMsg(""); portalBusy(true); try { const { auth, AU } = await authApi(); await AU.signInWithPopup(auth, new AU.GoogleAuthProvider()); } catch (e) { portalMsg(authErrText(e)); } portalBusy(false); }
+async function portalReset() {
+  const email = ($("pEmail").value || "").trim(); if (!email) return portalMsg("Entre d'abord ton adresse e-mail dans le champ ci-dessus.");
+  portalMsg(""); portalBusy(true);
+  try { const { auth, AU } = await authApi(); await AU.sendPasswordResetEmail(auth, email); portalMsg("Si un compte existe avec cette adresse, un e-mail pour choisir un nouveau mot de passe vient d'être envoyé (regarde aussi les courriers indésirables).", "gate-ok"); }
+  catch (e) { portalMsg(authErrText(e)); }
+  portalBusy(false);
+}
+$("portal").addEventListener("submit", (e) => { e.preventDefault(); portalSubmit(); });
+$("portal").addEventListener("input", (e) => { if (e.target.id === "pEmail") pDraft = e.target.value; });
+$("portal").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pm],[data-pa]"); if (!b || authBusy) return;
+  if (b.dataset.pm) { authMode = b.dataset.pm; renderPortal(); return; }
+  const a = b.dataset.pa;
+  if (a === "google") portalGoogle(); else if (a === "reset") portalReset();
+  else if (a === "guest") { store.set("guest", true); portalForce = false; applyPortal(); }
+  else if (a === "back") { portalForce = false; applyPortal(); }
+});
+const hasLocalData = () => store.get("history", []).length > 0 || Object.keys(store.get("daily", {})).length > 0 || loadFlags().length > 0;
+function wipeLocal(full) {   // efface les données du compte sur cet appareil (elles restent dans le compte en ligne)
+  const keep = store.get("settings", {});
+  ["daily", "streak", "history", "records", "flags", "flagsDel", "totals", "stats", "duel", "duelAt", "pid", "remote", "pendingRoom"].forEach((k) => { try { localStorage.removeItem("cm." + k); } catch (e) {} });
+  store.setQuiet("settings", { theme: keep.theme, sound: keep.sound });
+  if (full) ["profile", "owner", "guest", "pendingProfile"].forEach((k) => { try { localStorage.removeItem("cm." + k); } catch (e) {} });
+}
+async function adoptAuth(u) {
+  if (profile && profile.uid === u.uid) { profile.email = u.email || profile.email || ""; store.setQuiet("profile", profile); if (!profUnsub) profileConnect(); portalForce = false; applyPortal(); renderAccount(); return; }
+  const owner = store.get("owner", null); let wipe = false;
+  if (owner && owner !== u.uid && hasLocalData()) wipe = !confirm("Cet appareil contient les données d'un autre compte.\n\nOK : les ajouter à ce compte.\nAnnuler : les effacer de cet appareil.");
+  if (profUnsub) { profUnsub(); profUnsub = null; }
+  if (wipe) { wipeLocal(false); }
+  else {
+    totals();
+    const legacy = profile && profile.code ? profile.code : null;     // ancien compte par code : ses données rejoignent le nouveau compte
+    if (legacy) { try { const { db, fs } = await loadFb(), snap = await fs.getDoc(fs.doc(db, "profils", legacy)); if (snap.exists()) applyMerged(mergeSnap(localSnapshot(), JSON.parse(snap.data().d))); } catch (e) {} }
+  }
+  profile = { uid: u.uid, email: u.email || "" }; store.set("profile", profile); store.set("owner", u.uid);
+  pendingProfile = null; store.set("pendingProfile", null); lastRemote = null; acct.err = ""; acct.at = 0; portalForce = false;
+  if (wipe) { location.reload(); return; }
+  applyPortal(); renderAccount(); profileConnect();
+}
+async function authInit() {
+  if (authListening) return; authListening = true;
+  try {
+    const { auth, AU } = await loadFb();
+    AU.onAuthStateChanged(auth, (u) => {
+      if (u) adoptAuth(u);
+      else if (profile && profile.uid) { leaveProfile(); applyPortal(); }      // session terminée (ou compte supprimé) : on repasse en mode sans compte
+    });
+  } catch (e) { authListening = false; }
+}
+async function signOutFlow() {
+  if (!confirm("Te déconnecter ?\n\nLes données de cet appareil seront effacées. Elles restent dans ton compte et reviendront quand tu te reconnecteras.")) return;
+  try { const { auth, AU } = await authApi(); await AU.signOut(auth); } catch (e) {}
+  wipeLocal(true); location.reload();
+}
 
 /* ---------- Notifications push (Firebase Cloud Messaging) ---------- */
 // Clé Web Push PUBLIQUE : console Firebase > Paramètres du projet > Cloud Messaging > Certificats Web Push > Générer une paire de clés
@@ -2322,6 +2447,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 
 applyDailyReset();
 applyGate();
+if (profile && profile.uid) authInit();
 renderTabs();
 renderHome();
 renderDuel();

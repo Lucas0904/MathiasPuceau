@@ -40,5 +40,14 @@ service cloud.firestore {
         && request.resource.data.d is string && request.resource.data.d.size() < 900000
         && request.resource.data.at is number;
     }
+
+    // --- Comptes avec connexion (e-mail ou Google) : chaque utilisateur ne voit que son propre document ---
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['d', 'at'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 900000
+        && request.resource.data.at is number;
+    }
   }
 }

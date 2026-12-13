@@ -1,4 +1,43 @@
-# Compte et synchronisation entre appareils
+# Compte et connexion
+
+Deux façons d'avoir un compte, qui synchronisent toutes deux tes données entre appareils.
+
+## 1. Connexion par e-mail ou Google (recommandé)
+
+Au premier lancement, l'appli affiche un portail : **Se connecter**, **Créer un compte**, **Continuer avec Google**,
+ou **Continuer sans compte** (les données restent alors sur l'appareil). On peut aussi se connecter plus tard depuis
+**Mon compte**.
+
+- Les données sont dans `users/<ton identifiant>`, lisibles et modifiables **uniquement par toi une fois connecté**.
+- « Mot de passe oublié » envoie un e-mail de réinitialisation.
+- « Me déconnecter » efface les données de l'appareil (elles restent dans le compte et reviennent à la reconnexion).
+  Quelqu'un d'autre qui se connecte ensuite sur le même appareil ne voit rien de ton compte.
+- Si l'appareil contient des données d'un autre compte, l'appli demande de les ajouter ou de les effacer.
+- La connexion Google peut ne pas marcher dans l'appli installée sur iPhone ou iPad : l'e-mail marche partout.
+- Pour rendre la connexion **obligatoire**, mets `LOGIN_REQUIRED = true` dans `index.html`.
+
+### À faire une fois dans la console Firebase (projet bastide)
+
+1. **Authentication**, **Commencer** (Get started), onglet **Sign-in method** :
+   - active **E-mail/Mot de passe** ;
+   - active **Google** (choisis ton adresse e-mail d'assistance du projet).
+2. **Authentication**, **Paramètres**, **Domaines autorisés** : ajoute `lucas0904.github.io`.
+3. **Firestore Database**, **Règles** : remplace tout par le contenu du fichier `firestore.rules`, puis **Publier**.
+
+Tant que ces trois étapes ne sont pas faites, l'appli affiche « ce mode de connexion n'est pas encore activé »,
+« ce site n'est pas encore autorisé » ou « règles Firebase à publier ».
+
+### Passer d'un ancien compte par code à la connexion
+
+Mon compte, **Passer à une connexion e-mail ou Google**. Les données du code et celles de l'appareil sont réunies
+dans le nouveau compte, sans rien perdre.
+
+## 2. Ancien système : code de connexion secret
+
+Toujours disponible dans **Mon compte**, bloc « Utiliser un code de connexion (ancien système) ».
+Un code de 24 caractères relie tes appareils ; il donne accès à tout le compte, ne le partage avec personne.
+
+## Détail de l'ancien système (code secret)
 
 L'appli n'a pas de mot de passe : un **code de connexion secret** (24 caractères) relie tes appareils.
 
