@@ -254,13 +254,6 @@ details.tbl td:first-child, details.tbl th:first-child { text-align: left; }
   <div id="tabPlay">
   <button class="btn secondary" id="bankQuick" type="button" hidden style="margin-bottom:12px"></button>
 
-  <section class="card" id="cadCard">
-    <h2>Programme Cadets <span class="badge" id="cadBadge"></span></h2>
-    <p class="level-desc" id="cadDesc" style="margin:0 0 12px"></p>
-    <button class="btn" id="cadA" type="button"></button>
-    <button class="btn secondary" id="cadB" type="button" style="margin-top:8px"></button>
-  </section>
-
   <section class="card daily" id="dailyCard">
     <h2>Défi du jour <span class="badge" id="streakBadge"></span></h2>
     <p class="level-desc" id="dailyDesc" style="margin:0 0 12px"></p>
@@ -1203,7 +1196,7 @@ function refreshHome() {
   $("optSound").setAttribute("aria-pressed", String(settings.sound !== false));
   $("optWeak").setAttribute("aria-pressed", String(!!settings.weak));
   $("psyBtn").textContent = "Séance PSY0 (planches) · " + fmtTime((settings.timer || 600) * 1000);
-  renderDaily(); renderCadets(); renderBank(); renderNotif(); renderAccount(); renderProgress(); if (mainTab === "stats") renderStats();
+  renderDaily(); renderBank(); renderNotif(); renderAccount(); renderProgress(); if (mainTab === "stats") renderStats();
   const r = store.get("records", {})[recordKey()];
   $("recordLine").textContent = r ? "Record avec ces réglages : " + describeRecord(r) : "";
   const h = store.get("history", []);
@@ -1662,39 +1655,6 @@ function show(id) {
   if (id === "home" && typeof updatePending !== "undefined" && updatePending) setTimeout(applyUpdateIfSafe, 50);
 }
 const PSY0_OPS = ["intrus"];
-/* ---------- Programme Cadets : deux séances par semaine, selon la phase du programme d'entraînement (11 déc. 2026 au 4 sept. 2027) ---------- */
-function cadPlan(now = new Date()) {
-  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const week = Math.max(1, Math.floor((d0 - new Date(2026, 11, 11)) / (7 * 864e5)) + 1);
-  const mix = ["add", "sub", "mul", "div"], mix2 = [...mix, "pct", "frac", "dec"], mix3 = ["eq", ...mix2];
-  const A = (title, ops, level, timer) => ({ id: "A", title, ops, level, timer });
-  const B = (timer) => ({ id: "B", title: "Planches PSY0", psy0: true, timer });
-  const ph = [
-    { to: new Date(2027, 0, 4), name: "Phase 0 · découverte", txt: "Séances courtes pour retrouver le rythme.", A: A("Calcul de base", mix, 1, 600), B: B(600) },
-    { to: new Date(2027, 2, 29), name: "Phase 1 · fondations", txt: "La régularité d'abord, la vitesse ensuite.", A: A("Calcul de base", mix, 1, 900), B: B(900) },
-    { to: new Date(2027, 5, 14), name: "Phase 2 · vitesse et volume", txt: "Même précision, moins de temps par calcul.", A: A("Calcul mixte", mix2, 2, 1200), B: B(1200) },
-    { to: new Date(2027, 7, 30), name: "Phase 3 · affûtage", txt: "Durées proches du vrai test, de chez toi, sans pause.", A: A("Conditions PSY0", mix3, 2, 1200), B: B(1200) },
-    { to: new Date(2027, 8, 6), name: "Semaine du PSY0", txt: "Reste léger et dors bien.", A: A("Rappel léger", mix, 1, 300), B: B(300) }
-  ];
-  const p = ph.find((x) => d0 < x.to) || Object.assign({}, ph[3], { name: "Après le PSY0 · entretien du niveau" });
-  return { week, name: p.name, txt: p.txt, A: p.A, B: p.B };
-}
-function cadDone(now = new Date()) {
-  const m = new Date(now.getFullYear(), now.getMonth(), now.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
-  const out = {};
-  store.get("history", []).forEach((s) => { if (s && s.cad && s.date >= m.getTime() && s.ms >= s.timer * 1000 - 3000 && (!out[s.cad] || s.date > out[s.cad].date)) out[s.cad] = s; });
-  return out;
-}
-function renderCadets() {
-  const p = cadPlan(), done = cadDone();
-  $("cadBadge").textContent = "Semaine " + p.week;
-  $("cadDesc").textContent = `${p.name}. ${p.txt} Deux séances par semaine, à faire sans calculatrice.`;
-  [["A", p.A, "cadA", 1], ["B", p.B, "cadB", 2]].forEach(([id, ses, btn, n]) => {
-    const d = done[id];
-    $(btn).textContent = `${d ? "✓ " : ""}Séance ${n} : ${ses.title} · ${fmtTime(ses.timer * 1000)}${d ? " · " + d.correct + " justes" : ""}`;
-  });
-}
-
 function saveDailyProgress() {
   if (!G || !G.daily) return;
   const d = store.get("daily", {});
@@ -1926,8 +1886,6 @@ $("tipsBtn").onclick = () => {
 };
 $("start").onclick = () => startGame();
 $("psyBtn").onclick = () => startGame("psy0");
-$("cadA").onclick = () => startGame(cadPlan().A);
-$("cadB").onclick = () => startGame(cadPlan().B);
 $("again").onclick = () => startGame();
 $("menu").onclick = () => { show("home"); renderHome(); };
 $("quit").onclick = () => { if (G && G.daily && !confirm("Abandonner le défi ? Ton score du jour sera enregistré tel quel, sans seconde chance.")) return; endGame(); };
