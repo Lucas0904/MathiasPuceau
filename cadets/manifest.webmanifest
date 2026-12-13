@@ -1,7 +1,7 @@
 {
   "name": "Programme Cadets",
   "short_name": "Cadets",
-  "id": "./",
+  "id": "/MathiasPuceau/cadets/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
