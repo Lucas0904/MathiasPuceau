@@ -1722,7 +1722,7 @@ function renderCadets() {
   const list = $("cadList"); list.innerHTML = "";
   if (!code) { $("cadBadge").textContent = ""; $("cadDesc").textContent = "Les séances de calcul mental de ton programme se font ici, et le résultat repart tout seul. Dans Programme Cadets, Compte, carte « Calcul mental », touche Lier et copie le code, puis colle-le ici."; return; }
   const m0 = isoDay(mondayOf(new Date())), m1 = isoDay(new Date(mondayOf(new Date()).getTime() + 6 * 864e5));
-  const week = pl ? pl.sessions.filter((x) => x.day >= m0 && x.day <= m1) : [];
+  const week = pl ? pl.sessions.filter((x) => x.day >= m0 && x.day <= m1).sort((a, b) => (a.n || 0) - (b.n || 0)) : [];
   const doneLocal = store.get("cadDone", []);
   $("cadBadge").textContent = "";
   if (!pl) { $("cadDesc").textContent = "Lien actif. Récupération du programme…"; return; }
