@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- Check-list de la bastide (projet existant) ---
+    // --- Anciennes règles d'une check-list (projet existant, à garder tant qu'elles sont publiées) ---
     // Une liste n'est lisible et modifiable que si l'on connaît son code (présent dans le lien partagé).
     match /listes/{liste}/taches/{tache} {
       allow read, delete: if liste.size() >= 16;

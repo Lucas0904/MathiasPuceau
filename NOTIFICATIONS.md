@@ -5,7 +5,7 @@ Elles arrivent même quand l'appli est fermée. Sur iPhone : iOS 16.4 minimum, a
 
 ## 1. Une seule fois : récupérer la clé Web Push
 
-1. Console Firebase, projet **bastide**, roue dentée, **Paramètres du projet**, onglet **Cloud Messaging**.
+1. Console Firebase, projet Firebase de Calcul mental, roue dentée, **Paramètres du projet**, onglet **Cloud Messaging**.
 2. Section **Configuration Web**, **Certificats Web Push**, bouton **Générer une paire de clés**.
 3. Copie la **clé publique** (longue chaîne de lettres et de chiffres) et colle-la dans `index.html`,
    à la ligne `const FCM_VAPID_KEY = "";`. Cette clé est publique, ce n'est pas un secret.
@@ -20,7 +20,7 @@ vérifie que l'affichage marche sur l'appareil.
 Console Firebase, **Messaging** (ou Engager, Messaging), **Nouvelle campagne**, **Notifications Firebase**.
 
 - **Titre et texte** : ce qui s'affiche.
-- **Cible** : segment d'utilisateurs, application web **bastide**.
+- **Cible** : segment d'utilisateurs, application web de Calcul mental.
 - **Planification** :
   - **Maintenant** : envoi immédiat.
   - **Programmé** : une date et une heure.

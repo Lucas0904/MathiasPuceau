@@ -16,7 +16,7 @@ ou **Continuer sans compte** (les données restent alors sur l'appareil). On peu
 - La connexion Google peut ne pas marcher dans l'appli installée sur iPhone ou iPad : l'e-mail marche partout.
 - Pour rendre la connexion **obligatoire**, mets `LOGIN_REQUIRED = true` dans `index.html`.
 
-### À faire une fois dans la console Firebase (projet bastide)
+### À faire une fois dans la console Firebase (le projet Firebase de Calcul mental)
 
 1. **Authentication**, **Commencer** (Get started), onglet **Sign-in method** :
    - active **E-mail/Mot de passe** ;
@@ -43,7 +43,7 @@ L'appli n'a pas de mot de passe : un **code de connexion secret** (24 caractère
 
 ## À faire une fois : publier les nouvelles règles Firebase
 
-Console Firebase, projet **bastide**, **Firestore Database**, onglet **Règles** : remplace tout par le contenu du fichier
+Console Firebase, projet Firebase de Calcul mental, **Firestore Database**, onglet **Règles** : remplace tout par le contenu du fichier
 `firestore.rules` de ce dépôt, puis **Publier**. Sans ça, l'appli affiche « règles Firebase à publier » et ne synchronise pas.
 
 ## Créer le compte (sur l'appareil qui a déjà tes données)
