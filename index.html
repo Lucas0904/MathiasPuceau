@@ -1752,6 +1752,7 @@ $("cadLink").onclick = () => {
   store.setQuiet("cadLink", m[0]); store.setQuiet("cadPlan", null); $("cadCode").value = ""; cadPlanAt = 0; renderCadets(); cadRefresh(true);
 };
 $("cadUnlink").onclick = () => { if (!confirm("Délier Programme Cadets ?")) return; store.setQuiet("cadLink", ""); store.setQuiet("cadPlan", null); store.setQuiet("cadQueue", []); renderCadets(); };
+{ const hm = location.hash.match(/cad=([a-z0-9]{20,40})/i); if (hm) { store.setQuiet("cadLink", hm[1].toLowerCase()); store.setQuiet("cadPlan", null); cadPlanAt = 0; history.replaceState(null, "", location.pathname + location.search); renderCadets(); cadRefresh(true); } }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") cadRefresh(); });
 window.addEventListener("online", () => cadRefresh(true));
 
