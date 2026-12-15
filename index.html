@@ -2294,7 +2294,7 @@ async function portalSubmit() {
   catch (e) { portalMsg(authErrText(e)); }
   portalBusy(false);
 }
-async function portalGoogle() { portalMsg(""); portalBusy(true); try { const { auth, AU } = await authApi(); await AU.signInWithPopup(auth, new AU.GoogleAuthProvider()); } catch (e) { portalMsg(authErrText(e)); } portalBusy(false); }
+async function portalGoogle() { portalMsg(""); portalBusy(true); try { const { auth, AU } = await authApi(); const prov = new AU.GoogleAuthProvider(); try { await AU.signInWithPopup(auth, prov); } catch (e) { if (e && ["auth/popup-blocked", "auth/operation-not-supported-in-this-environment", "auth/web-storage-unsupported"].includes(e.code)) { await AU.signInWithRedirect(auth, prov); } else throw e; } } catch (e) { portalMsg(authErrText(e)); } portalBusy(false); }
 async function portalReset() {
   const email = ($("pEmail").value || "").trim(); if (!email) return portalMsg("Entre d'abord ton adresse e-mail dans le champ ci-dessus.");
   portalMsg(""); portalBusy(true);
