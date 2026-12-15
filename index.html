@@ -1122,6 +1122,10 @@ function drawChart(box, ro, vals, labs, unit, lo, hi) {
   svg.addEventListener("pointermove", at); svg.addEventListener("pointerdown", at); svg.addEventListener("pointerleave", last);
   last();
 }
+const PAR = { add: 3, sub: 3, mul: 5, div: 6, chain: 10, eq: 8, intrus: 12 };
+function parOf(ops) { const a = (ops || []).map((o) => PAR[o] || 6); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 6; }
+// Score = justes rapportés au nombre de calculs qu'on pouvait faire dans le temps utilisé (une seule bonne réponse en 5 min ≈ 2 %)
+function scoreOf(correct, ms, par) { return Math.min(100, Math.round(100 * correct / Math.max(1, ms / 1000 / par))); }
 function renderProgress() {
   const hist = store.get("history", []).filter((x) => x.total >= 3).slice(0, 20).reverse();
   $("progCard").hidden = hist.length < 3;
@@ -1157,8 +1161,8 @@ function renderStats() {
   $("statsEmpty").hidden = !empty;
   const acc = t.calcs ? Math.round(100 * t.correct / t.calcs) : 0, spd = t.calcs && t.ms ? Math.round(t.ms / t.calcs / 100) / 10 : 0;
   const kpi = (v, l) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
-  $("kpiGrid").innerHTML = kpi(fmt(t.calcs), "Calculs") + kpi(t.calcs ? acc + " %" : "–", "Réussite") + kpi(spd ? fmt(spd) + " s" : "–", "Temps / calcul");
-  $("kpiGrid2").innerHTML = kpi(fmt(t.sessions || hist.length), "Séances") + kpi(currentStreak(), "Série (jours)") + kpi(sk.best || 0, "Meilleure série");
+  $("kpiGrid").innerHTML = kpi(fmt(t.calcs), "Calculs") + kpi(t.calcs && t.ms ? scoreOf(t.correct, t.ms, 6) + " %" : "–", "Score") + kpi(t.calcs ? acc + " %" : "–", "% de justes");
+  $("kpiGrid2").innerHTML = kpi(spd ? fmt(spd) + " s" : "–", "Temps / calcul") + kpi(fmt(t.sessions || hist.length), "Séances") + kpi(currentStreak(), "Série (jours)");
   // par type de calcul
   const rows = Object.keys(t.byOp).filter((o) => OP_BY_ID[o] && t.byOp[o].n > 0).map((o) => ({ id: o, n: t.byOp[o].n, ok: 1 - t.byOp[o].bad / t.byOp[o].n })).sort((a, b) => a.ok - b.ok);
   $("opsCard").hidden = !rows.length;
@@ -1941,6 +1945,7 @@ function endGame() {
   sfx.end();
   $("resLabel").textContent = g.daily ? `Défi du jour · ${fmtDay(g.day)}` : g.cad ? `Séance Cadets ${g.cad === "A" ? 1 : 2} · ${fmtTime(g.timer * 1000)}` : g.psy0 ? `Séance PSY0 · ${fmtTime(g.timer * 1000)}` : g.bank ? `Ma banque de questions · ${total} question${total > 1 ? "s" : ""}` : `${LEVELS[g.level].name} · ${g.timer ? "Timer " + fmtTime(g.timer * 1000) : (g.count ? g.count + " calculs" : "Libre")}`;
   $("resScore").innerHTML = g.timer ? `${g.correct}<small> justes</small>` : `${g.correct}<small>/${total}</small>`;
+  $("resScore").innerHTML += `<small> · score ${scoreOf(g.correct, ms, parOf(g.ops))} %</small>`;
   $("resMsg").textContent = acc === 100 ? "Sans faute, bravo !" : acc >= 80 ? "Très bien, continue comme ça !" : acc >= 50 ? "Pas mal, regarde les corrections ci-dessous." : "Courage, chaque séance compte.";
   $("resRec").hidden = !newRec;
   { const rc = $("resCad"); rc.hidden = true; if (g.cad && complete) { rc.hidden = false; rc.textContent = "Envoi à Programme Cadets…"; cadSubmit(g, total, ms).then((ok) => { rc.textContent = ok ? "Résultat envoyé à Programme Cadets ✓" : "Résultat gardé : il sera envoyé dès que la connexion revient."; cadRefresh(true); }); } }
